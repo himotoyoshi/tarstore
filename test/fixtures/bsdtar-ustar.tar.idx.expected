@@ -1,0 +1,22 @@
+#tarstore-index 2
+#tar-size 12800
+#tar-mtime 0
+#directory-bytes 429
+#directories 7
+	2021	0	732
+	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	732	185
+	名前1番_フォルダー_ああああああああああああああああああああああああああああああ	917	217
+2021/	01	0	524
+2021/	数字	524	208
+2021/01/	02	0	524
+名前1番_フォルダー_ああああああああああああああああああああああああああああああ/	2021	917	217
+#entries 9
+2021/01/02/0900-copy.jpg	3072	13	1609426800	a9a8454eddb45fdecfc7e02891a4dd4483b95ed084d57f96a8a564384c2876ca
+2021/01/02/0900.jpg	3072	13	1609426800	a9a8454eddb45fdecfc7e02891a4dd4483b95ed084d57f96a8a564384c2876ca
+2021/01/02/0910.jpg	5632	30	1609426800	b24783c8d149eec2dcc28191c82b8f62758b59570e06f86144a6ecbc32405321
+2021/01/02/empty.dat	4096	0	1609426800	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2021/01/02/obs.csv	4608	29	1609426800	436e5d706cca9b6934e18c949d1ae7d3facb3f5ca35ba0dc8e57c76fb43bb389
+2021/数字/１.txt	8192	15	1609426800	c7dd2ced9038a19cd0d90ca052794fd9bb33f047a3be1fec017966c948e1b5d2
+2021/数字/２.txt	7168	15	1609426800	27914ebd137d9505fb644272b5b10d3176520947e4c4f4ed017eaf9d482a8eac
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/b.txt	9728	28	1609426800	ec82361dacad44344e64dd09290b6c6ccd8851c03b90d0ed943c5429f8b6b06b
+名前1番_フォルダー_ああああああああああああああああああああああああああああああ/2021/0900.jpg	11264	41	1609426800	e1ea6b84b67188ef966429a60704e0ecf33e19a5168a8d2decbf1a2a39c99d55

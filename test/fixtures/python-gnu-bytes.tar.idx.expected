@@ -1,0 +1,10 @@
+#tarstore-index 2
+#tar-size 10240
+#tar-mtime 0
+#directory-bytes 12
+#directories 1
+	2021	0	298
+#entries 3
+2021/utf8-åå‰.txt	2560	6	1609426800	3074ece9dd802c4feff20cfd354b24a77aa56ce7825456f61e403861e9d0d0fa
+2021/Š¿š.txt	512	6	1609426800	fb07743fefc7c9530e6135f830cef730de2b336af2ad067c8da9de35cee8e48c
+2021/•\\¦.txt	1536	7	1609426800	f317a8d6a83cbddc44eb71ce076d4f5984ecd6ee3f5f595a38e563452c4319c3
