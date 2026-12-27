@@ -1,5 +1,6 @@
 require_relative "../helper"
 require_relative "../../lib/tarstore/fuse"
+require "rbconfig"
 
 # what tarstore mount decides before and after it mounts
 class TestFUSEServe < TarStoreTest
@@ -89,6 +90,20 @@ class TestFUSEServe < TarStoreTest
     assert_equal [nil, false], F.account_for(nil, false, 1000)
     assert_equal [nil, true], F.account_for(nil, true, 1000)
     assert_raises(ArgumentError) { F.account_for("root", false, 1000) }
+  end
+
+  # a process that answers and is stopped by a signal can not say why: the one that waits says it
+  def test_what_is_said_when_the_answering_process_was_stopped
+    status = lambda { |code|
+      pid = Process.spawn(RbConfig.ruby, "-e", code)
+      Process.wait2(pid)[1]
+    }
+    assert_nil F.stopped_message(status.call("exit 0"), "/srv/images")
+    # it failed by itself: it said why
+    assert_nil F.stopped_message(status.call("exit 1"), "/srv/images")
+    text = F.stopped_message(status.call("Process.kill('KILL', Process.pid); sleep"), "/srv/images")
+    assert_match(/stopped by the signal KILL/, text)
+    assert_match(%r{unmounting /srv/images\z}, text)
   end
 
 end

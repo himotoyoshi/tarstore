@@ -773,6 +773,14 @@ module TarStore
           unmount_now.call
         end
         _, status = Process.wait2(child)
+        # stopped from outside, it could not say why itself (after a second signal, it was stopped here)
+        stopped = ( signals < 2 ) ? stopped_message(status, mountpoint) : nil
+        unless stopped.nil?
+          begin
+            err.puts "tarstore: #{stopped}"
+          rescue StandardError
+          end
+        end
       ensure
         previous.each { |signal, handler| trap(signal, handler) }
         device.close if device and not device.closed?
@@ -783,6 +791,20 @@ module TarStore
         end
       end
       return ( status.nil? or status.success? )
+    end
+
+    #
+    # What to say when the process that answers has ended (a
+    # Process::Status): nil if it ended by itself (it then said why, if
+    # it failed), a text if a signal stopped it. The kernel stops a
+    # process with KILL when the server has no memory left.
+    #
+    def self.stopped_message (status, mountpoint)
+      unless status.signaled?
+        return nil
+      end
+      name = Signal.signame(status.termsig) || status.termsig.to_s
+      return "the process that answers the kernel was stopped by the signal #{name}: unmounting #{mountpoint}"
     end
 
     #

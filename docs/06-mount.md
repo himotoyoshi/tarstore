@@ -89,7 +89,7 @@ Then reload Samba (`smbcontrol smbd reload-config`, or restart it).
 - The modes of the files in the store do not protect them through the mount. Use `valid users` in the share, or `--umask 027` and a group, to choose who can read.
 - The names that Windows and macOS look for in each directory (`desktop.ini`, `Thumbs.db`, `.DS_Store`, `._*`, and others) are not shown, and looking for them does not read the disk. So these clients do not make the mount slow.
 - Samba asks for the size of the file system when a directory is opened. The mount answers with the size of the file system that the store is on, with nothing free. (A size of 0 makes Samba write "dfree is broken on this system" in its log.)
-- Mount the store before Samba starts, or Samba shows the empty directory DIR until the store is mounted.
+- Mount the store before Samba starts, or Samba shows the empty directory DIR until the store is mounted. See [If the mount goes away](#if-the-mount-goes-away).
 
 Sharing the mount with NFS is not supported.
 
@@ -128,6 +128,37 @@ Without systemd (for example on CentOS 6), start the command in the background f
 nohup /usr/local/bin/tarstore mount --user data /data/images /srv/images \
       >> /var/log/tarstore-images.log 2>&1 &
 ```
+
+## If the mount goes away
+
+When the store is not mounted, DIR is the empty directory that was there before. A program that reads DIR then gets no error: it sees a directory with no files.
+
+This happens in three cases:
+
+- The command was stopped (Ctrl-C, `TERM`, `systemctl stop`, `fusermount -u`).
+- The process that answers the kernel ended by itself: it failed, or the kernel stopped it because the server had no memory left. The command then unmounts DIR and ends with the exit status 1. If a signal stopped that process, the command writes `tarstore: the process that answers the kernel was stopped by the signal KILL: unmounting DIR`. With `Restart=on-failure`, systemd mounts the store again, but DIR is empty for a short time.
+- The server was started again, and the store is not mounted yet.
+
+**A program that removes what it does not find is dangerous here.** For example, `rsync --delete` from DIR to a copy removes every file of the copy when DIR is empty. A backup that keeps only the newest state loses its files in the same way.
+
+So make every such program check the mount before it reads:
+
+- **In a script,** stop if DIR is not a mount:
+
+  ```bash
+  mountpoint -q /srv/images || exit 1
+  rsync -a --delete /srv/images/ /backup/images/
+  ```
+
+- **In a systemd unit,** bind the program to the service of the mount. It is then started only after the store is mounted, and stopped when the mount is stopped:
+
+  ```ini
+  [Unit]
+  BindsTo=tarstore-images.service
+  After=tarstore-images.service
+  ```
+
+- **When the command is run as root,** take away all rights from DIR before the store is mounted: `chmod 000 /srv/images`. While the store is mounted, this mode is not seen: the mount shows its own modes. When the store is not mounted, every user but root gets "Permission denied" in place of an empty directory. Root still sees an empty directory, so a program that runs as root needs one of the two checks above.
 
 ## What the mount shows
 
@@ -178,4 +209,6 @@ Other problems are in [07-troubleshooting.md](07-troubleshooting.md).
 | Samba writes `dfree is broken on this system` | Fiddle can not be loaded, so the size is 0: Ruby 4.0 or later under Bundler without `gem "fiddle"` in the `Gemfile`, or a Ruby built without `libffi` | add `gem "fiddle"` to the `Gemfile`, or use a Ruby with Fiddle; reading still works |
 | `warning: fiddle used to be loaded from the standard library, but is not part of the default gems since Ruby 4.0.0` (once, when the mount starts) | Ruby 4.0 or later under Bundler, without `gem "fiddle"` in the `Gemfile`: the size of the mount is 0 | add `gem "fiddle"` to the `Gemfile`; the mount works without it, and reading is not changed |
 | `Transport endpoint is not connected` | the command was stopped with `KILL`, so it could not unmount | `fusermount -u -z DIR`, then mount again |
+| `tarstore: the process that answers the kernel was stopped by the signal KILL: unmounting DIR` | something stopped the process that answers; the kernel does this when the server has no memory left | look at the log of the kernel (`dmesg`) for "Out of memory"; mount again |
+| DIR is empty, with no error | the store is not mounted: the command was stopped, or it ended by itself | see [If the mount goes away](#if-the-mount-goes-away); look at the messages of the command (`journalctl -u tarstore-images`) |
 | new files do not appear at once | a listing is remembered for `--cache` seconds (up to twice that for a file already looked at) | wait, or mount with a smaller `--cache` |

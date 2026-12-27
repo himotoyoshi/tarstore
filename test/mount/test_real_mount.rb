@@ -230,4 +230,26 @@ class TestRealMount < TarStoreTest
     assert_equal 0, unmount.exitstatus
   end
 
+  # the process that answers is stopped from outside: the command says so, unmounts and fails
+  def test_the_answering_process_is_stopped
+    mount
+    child = Dir.glob("/proc/[0-9]*/stat").map { |path|
+      begin
+        # "PID (NAME) STATE PPID ...": the name may hold spaces and brackets
+        fields = File.read(path).rpartition(")")[2].split(" ")
+        ( fields[1].to_i == @pid ) ? File.basename(File.dirname(path)).to_i : nil
+      rescue SystemCallError
+        nil
+      end
+    }.compact.first
+    refute_nil child
+    Process.kill("KILL", child)
+    _, status = Timeout.timeout(20) { Process.wait2(@pid) }
+    @pid = nil
+    assert_equal 1, status.exitstatus
+    assert_match(/stopped by the signal KILL: unmounting #{Regexp.escape(@point)}/, @err[0].read)
+    refute File.read("/proc/self/mountinfo").include?(" #{@point} ")
+    assert_equal [], Dir.children(@point)
+  end
+
 end
