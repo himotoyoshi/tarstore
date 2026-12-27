@@ -294,6 +294,27 @@ class TestFUSESession < TarStoreTest
     assert_nil @session.handle(request(F::INTERRUPT, 0, [1].pack("Q")))
   end
 
+  # the kernel may remember millions of files: one of them costs one path, and no count while it is looked up once
+  def test_the_table_of_nodes_is_kept_small
+    init
+    file = walk("cam/2021/01/02/0910.jpg")
+    paths, ids, counts = [:@paths, :@ids, :@counts].map { |name| @session.instance_variable_get(name) }
+    assert_equal({}, counts)
+    assert paths[file].frozen?
+    assert_same paths[file], ids.keys.find { |key| key == paths[file] }
+    # a second lookup is counted, and the count goes away with it
+    lookup(walk("cam/2021/01/02"), "0910.jpg")
+    assert_equal 2, counts[file]
+    assert_equal 5, counts.size
+    count = @session.node_count
+    assert_nil @session.handle(request(F::FORGET, file, [1].pack("Q")))
+    refute counts.key?(file)
+    assert_equal count, @session.node_count
+    assert_nil @session.handle(request(F::FORGET, file, [1].pack("Q")))
+    assert_equal count - 1, @session.node_count
+    refute ids.key?("cam/2021/01/02/0910.jpg".b)
+  end
+
   def test_run_until_unmounted
     requests = [request(F::INIT, 0, [7, 13, 0, 0].pack("LLLL")), request(F::LOOKUP, 1, "cam\0"),
                 request(F::FORGET, 2, [1].pack("Q")), request(F::GETATTR, 1)]

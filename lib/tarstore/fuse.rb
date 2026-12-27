@@ -155,9 +155,13 @@ module TarStore
         cache    = [mount.cache, YEAR].min
         @valid   = cache.floor
         @nsec    = [( ( cache - @valid ) * 1_000_000_000 ).floor, 999_999_999].min
-        # nodeid => path, path => nodeid, nodeid => how many lookups the kernel holds
-        @paths   = { ROOT_ID => "".b }
-        @ids     = { "".b => ROOT_ID }
+        # nodeid => path, path => nodeid: one entry of each for every file and
+        # directory the kernel remembers, so they are kept small (one frozen
+        # String serves both)
+        @paths   = { ROOT_ID => "".b.freeze }
+        @ids     = { @paths[ROOT_ID] => ROOT_ID }
+        # nodeid => how many lookups the kernel holds, where that is more than
+        # one: most nodes are looked up once, and are not written down here
         @counts  = {}
         # nodeid => [device, inode] of the file read for it when it was last opened
         # (the loose file, or the tar): a tar repaired or made again under its
@@ -394,8 +398,13 @@ module TarStore
           return [0, 0, @valid, 0, @nsec, 0].pack("QQQQLL") + attr(Mount::Attributes.new(0, false, 0, 0))
         end
         id = @lock.synchronize {
-          found = node_for(path)
-          @counts[found] = @counts.fetch(found, 0) + 1
+          found = @ids[path]
+          if found.nil?
+            # the first lookup: a count of one is not written down
+            found = node_for(path)
+          else
+            @counts[found] = @counts.fetch(found, 1) + 1
+          end
           found
         }
         return [id, 0, @valid, @valid, @nsec, @nsec].pack("QQQQLL") + attr(attributes)
@@ -537,6 +546,8 @@ module TarStore
         if id.nil?
           id = @next_id
           @next_id += 1
+          # frozen, a Hash takes the String itself as a key, and makes no copy of it
+          path = path.freeze
           @ids[path] = id
           @paths[id] = path
         end
@@ -545,12 +556,16 @@ module TarStore
 
       # with @lock held
       def forget (id, lookups)
-        if id == ROOT_ID or not @counts.key?(id)
+        if id == ROOT_ID or not @paths.key?(id)
           return
         end
-        left = @counts[id] - lookups
-        if left > 0
+        left = @counts.fetch(id, 1) - lookups
+        if left > 1
           @counts[id] = left
+          return
+        end
+        if left == 1
+          @counts.delete(id)
           return
         end
         @counts.delete(id)
