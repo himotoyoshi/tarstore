@@ -24,15 +24,13 @@ module TarStore
     #
     #   entries  : the members that can be read by name (one per name)
     #   warnings : what was left out
-    #   files    : the number of regular file members, repeated names included
-    #   links    : the number of hard link members
     #   bytes    : the total size of the regular file members
     #   infos    : { name (bytes) => Info } of every member in entries
     #   dirs     : { name (bytes, without the "/") => Info } of the directory
     #              entries, the last one of a name
     #   globals  : the number of pax global headers (their keys are not used)
     #
-    Result = Struct.new(:entries, :warnings, :files, :links, :bytes, :infos, :dirs, :globals) do
+    Result = Struct.new(:entries, :warnings, :bytes, :infos, :dirs, :globals) do
 
       # the warning that the tar does not end as a tar should, or nil
       def end_problem
@@ -123,8 +121,6 @@ module TarStore
       @file_size = file.size
       @entries   = {}
       @warnings  = []
-      @files     = 0
-      @links     = 0
       @bytes     = 0
       @infos     = {}
       @dirs      = {}
@@ -182,7 +178,7 @@ module TarStore
         what  = ( @passed.size == 1 ) ? "1 member that is" : "#{@passed.size} members that are"
         @warnings << "#{what} not a file (a symbolic link, a device or a fifo) not shown: #{shown}"
       end
-      return Result.new(@entries.values, @warnings, @files, @links, @bytes, @infos, @dirs, @globals)
+      return Result.new(@entries.values, @warnings, @bytes, @infos, @dirs, @globals)
     end
 
     private
@@ -288,12 +284,10 @@ module TarStore
           # a directory written by an old tar
           add_dir(name, info)
         else
-          @files += 1
           @bytes += size
           add_entry(name, position, size, mtime, info)
         end
       when "1"
-        @links += 1
         if name.include?("\0")
           @warnings << "member name with a NUL byte is left out: #{label.inspect}"
         elsif size > 0

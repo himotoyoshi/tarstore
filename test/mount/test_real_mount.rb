@@ -151,6 +151,8 @@ class TestRealMount < TarStoreTest
       @pid = nil
       refute status.success?
       refute File.read("/proc/self/mountinfo").include?(" #{@point} ")
+      # the command stopped the answering itself: it does not say that a signal did
+      refute_match(/stopped by the signal/, @err[0].read)
     ensure
       Process.kill("KILL", busy)
       Process.wait(busy)

@@ -581,6 +581,12 @@ module TarStore
       end
       prefix = parts[0..-2].join("/")
       tree   = LooseTree.new(loose, @depth, @depth)
+      # what can not be listed or looked at may hold files: not taken as "no files", nor passed over by a dry run
+      unreadable = tree.left.find { |left| left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST }
+      unless unreadable.nil?
+        note(label, :fail, "can not list the directory: #{TarStore.message_of(unreadable.error)}")
+        return false
+      end
       if tree.files.empty?
         # pack would have said what it left out; with no tar, it is said here
         note_left(prefix, tree.left)

@@ -24,10 +24,6 @@ class TestRemoveAllIndexes < TarStoreTest
     TarStore.pack(File.join(@root, "2022"))
   end
 
-  def teardown
-    super
-  end
-
   def run_cli (*argv, input: StringIO.new)
     out    = StringIO.new("".b)
     err    = StringIO.new

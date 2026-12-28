@@ -190,7 +190,7 @@ More threads for all requests would not be faster. Answering a request is mostly
 
 The memory of the command grows with the number of files that programs have looked at, not with the size of the store. It is used for two things:
 
-- **The listings that are remembered.** At most 2,000,000 names are kept, in all directories together. When there are more, the oldest listings are dropped. With `--cache 0`, none is kept.
+- **The listings that are remembered.** About 2,000,000 names are kept, in all directories together. When there are more, the oldest listings are dropped. The listing of the directory that was listed last is always kept, so one directory with more names than that is kept whole. A listing is not dropped when `--cache` seconds have passed: it stays until it is read again or until the oldest ones are dropped. With `--cache 0`, none is kept.
 - **A table of the files and directories that the kernel knows.** The kernel asks for a file by a number, and the command must keep the path of each number until the kernel says that it no longer needs it. The kernel says so when it needs its own memory for something else, so a server with more memory keeps more of them.
 
 So a store of 100 million files does not need more memory when programs read only a part of it. A program that looks at every file (`find`, `du`, `rsync`, a backup) makes the command use the most.

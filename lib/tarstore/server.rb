@@ -287,17 +287,17 @@ module TarStore
 
     #
     # A name as the path of a link: every byte outside A-Z a-z 0-9 - . _ ~
-    # (and "/", with slash) as %XX, so that any name, valid UTF-8 or not,
-    # goes there and back.
+    # as %XX, so that any name, valid UTF-8 or not, goes there and back.
     #
-    def self.escape_path (name, slash: false)
-      pattern = ( slash ) ? /[^A-Za-z0-9\-._~\/]/n : /[^A-Za-z0-9\-._~]/n
-      name    = name.b
-      unless pattern.match?(name)
+    def self.escape_path (name)
+      name = name.b
+      unless NOT_PLAIN.match?(name)
         return name
       end
-      return name.gsub(pattern) { |byte| PERCENT[byte.ord] }
+      return name.gsub(NOT_PLAIN) { |byte| PERCENT[byte.ord] }
     end
+
+    NOT_PLAIN = /[^A-Za-z0-9\-._~]/n
 
     # "%00" .. "%FF"
     PERCENT = Array.new(256) { |byte| format("%%%02X", byte).freeze }.freeze

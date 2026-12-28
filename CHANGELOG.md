@@ -20,6 +20,11 @@ Changed:
 
 - `mount`: about a third less memory for the files that programs have looked at.
 
+Fixed:
+
+- `snapshot`: a directory whose only content could not be listed was reported as "no files", and the copy ended as finished without it (exit status 0). It is now `NG`, and the copy is not finished.
+- `snapshot --dry-run` said that it would pack a directory which the real run reports as `NG`, because a part of it can not be listed.
+
 ## 1.0.0 (2026-12-22)
 
 The first release.

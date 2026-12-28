@@ -676,7 +676,7 @@ module TarStore
     # Mounts a store read-only at a directory and answers for it until it
     # is unmounted (fusermount -u, or the signal INT or TERM to this
     # process; a second signal stops the answering at once, if the mount
-    # is still in use). True if it ended without a failure.
+    # is still in use). True if it ended without a failure, false if not.
     #
     # The answering is done by a child process. Run as root, user must be
     # given: that process reads the store as that user, with the user's
@@ -714,6 +714,8 @@ module TarStore
       child      = nil
       mark       = nil
       unmounting = false
+      # the answering was stopped from here, by the second signal
+      killed     = false
       unmount_now = lambda {
         unless unmounting
           unmounting = true
@@ -728,6 +730,7 @@ module TarStore
           unmount_now.call
         else
           # still in use after the first: stop answering now (the kernel then fails what is asked)
+          killed = true
           begin
             Process.kill("KILL", child)
           rescue SystemCallError
@@ -788,8 +791,8 @@ module TarStore
           unmount_now.call
         end
         _, status = Process.wait2(child)
-        # stopped from outside, it could not say why itself (after a second signal, it was stopped here)
-        stopped = ( signals < 2 ) ? stopped_message(status, mountpoint) : nil
+        # stopped from outside, it could not say why itself (not said when it was stopped from here)
+        stopped = ( killed ) ? nil : stopped_message(status, mountpoint)
         unless stopped.nil?
           begin
             err.puts "tarstore: #{stopped}"
@@ -805,7 +808,8 @@ module TarStore
           unmount_ours(mountpoint, mark) unless mark.nil?
         end
       end
-      return ( status.nil? or status.success? )
+      # success? is nil for a process that a signal ended
+      return ( status.nil? or status.success? == true )
     end
 
     #

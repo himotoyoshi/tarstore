@@ -48,6 +48,37 @@ class UnreadableSourceTest < TarStoreTest
     assert_equal "c", TarStore.open(File.join(@dest, "C.tar")) { |archive| archive.read("C/c.txt") }
   end
 
+  # a directory whose only content can not be listed was "no files" in 1.0, and the copy was finished without it
+  def test_a_directory_with_nothing_but_what_can_not_be_listed
+    skip "root lists any directory" if Process.euid == 0
+    write_file(File.join(@source, "E/sub/e.txt"), "e")
+    File.chmod(0000, File.join(@source, "E/sub"))
+    begin
+      [true, false].each { |dry_run|
+        result = TarStore.snapshot(@source, @dest, dry_run: dry_run)
+        event  = result.events.find { |event| event.path == "E" }
+        assert_equal :fail, event.action, dry_run
+        assert_match(/can not list the directory/, event.detail)
+        refute result.ok?
+      }
+      refute result_finished?
+      refute File.exist?(File.join(@dest, "E.tar"))
+      assert File.exist?(File.join(@dest, "C.tar"))
+    ensure
+      File.chmod(0755, File.join(@source, "E/sub"))
+    end
+    # once it can be read, the next run finishes the copy
+    result = TarStore.snapshot(@source, @dest)
+    assert result.ok?
+    assert result.finished
+    assert_equal "e", TarStore.open(File.join(@dest, "E.tar")) { |archive| archive.read("E/sub/e.txt") }
+  end
+
+  # the mark of a copy that is not finished is still there
+  def result_finished?
+    return ( not File.exist?(File.join(@dest, ".tarstore.snapshot")) )
+  end
+
   # the options of 1.0 that left such files out are gone
   def test_the_options_to_leave_them_out_are_gone
     assert_raises(ArgumentError) { TarStore.snapshot(@source, @dest, skip_unreadable: true) }

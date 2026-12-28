@@ -398,7 +398,7 @@ Any other DEST that is not empty is refused before anything is written (exit sta
 
 Inside DEST, no symbolic link is followed. Put DEST in a place where only you can write.
 
-A file of SOURCE that can not be read (a bad sector, for example) makes its directory `NG`: no tar is made for that directory, the other directories are still copied, and the copy is not finished (exit status 1). Nothing is left out without a message.
+A file or a directory of SOURCE that can not be read (a bad sector, for example, or a missing permission) is reported as `NG`, and the copy is not finished (exit status 1). Below the tar level, the whole directory that would become one tar is `NG`, and no tar is made for it. Above the tar level, the file itself is `NG`. The rest is still copied. Nothing is left out without a message.
 
 Lines are printed at the time each thing is done. If the output is closed (for example by `| head`), the run stops with exit status 1, and the copy is not finished.
 

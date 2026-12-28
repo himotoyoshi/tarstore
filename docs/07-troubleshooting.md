@@ -63,7 +63,8 @@ Do not do these, even when they look like a fix:
 **Cause**: the tar has no index that fits it. A store reads a tar only through its index. This happens when:
 
 - the tar was made by another tool (GNU tar, bsdtar), or copied in from another place without its index;
-- the size of the tar is not the size that the index records.
+- the size of the tar is not the size that the index records;
+- the indexes are in an index directory that the command was not told about. Version 1 read the environment variable `TARSTORE_INDEX_DIR`; version 2 does not. Give `--index-dir DIR`, or set `index_dir:` in `tarstore.yml`.
 
 If `status` says "index can not be read" for the tar instead, the index file is there but can not be read. `tarstore index` does not write over it, as the hashes in it would be lost. Run `tarstore verify` on the tar to see why, and give the index back its permissions, or restore it from a backup.
 

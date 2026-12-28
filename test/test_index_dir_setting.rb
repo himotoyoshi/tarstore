@@ -40,10 +40,6 @@ class TestIndexDirSetting < TarStoreTest
     assert TarStore.verify(File.join(moved, "2021.tar")).ok?
   end
 
-  def teardown
-    super
-  end
-
   # a library caller gets the directory of the store, as the command does
   def test_rebuild_uses_the_setting
     skip "root writes in any directory" if Process.euid == 0

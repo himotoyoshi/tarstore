@@ -310,9 +310,18 @@ class TestFUSESession < TarStoreTest
     assert_nil @session.handle(request(F::FORGET, file, [1].pack("Q")))
     refute counts.key?(file)
     assert_equal count, @session.node_count
+    # forgetting nothing takes nothing away
+    assert_nil @session.handle(request(F::FORGET, file, [0].pack("Q")))
+    assert_equal count, @session.node_count
     assert_nil @session.handle(request(F::FORGET, file, [1].pack("Q")))
     assert_equal count - 1, @session.node_count
     refute ids.key?("cam/2021/01/02/0910.jpg".b)
+    refute paths.key?(file)
+    refute @session.instance_variable_get(:@sources).key?(file)
+    # looked up again, it is a new node: a number is never used twice
+    again = lookup(walk("cam/2021/01/02"), "0910.jpg")[0]
+    refute_equal file, again
+    assert_equal count, @session.node_count
   end
 
   def test_run_until_unmounted

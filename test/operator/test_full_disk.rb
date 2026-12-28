@@ -17,10 +17,6 @@ class FullDiskTest < TarStoreTest
     @tar = File.join(@root, "D.tar")
   end
 
-  def teardown
-    super
-  end
-
   # what the store shows under D: name => content
   def view
     store = TarStore::Store.new(@root)
