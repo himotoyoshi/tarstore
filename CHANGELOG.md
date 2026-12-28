@@ -18,6 +18,7 @@ Added:
 
 Changed:
 
+- `TarStore::Server` answers only requests that come from its own machine; a request from another machine gets 403. Give `allow_remote: true` to answer every machine, as before. A reverse proxy on the same machine needs no change.
 - `mount`: about a third less memory for the files that programs have looked at.
 
 Fixed:

@@ -11,14 +11,35 @@ run TarStore::Server.new("/data/images", depth: 2)
 Start it with a Rack server, in the directory of `config.ru`. For example, with puma (`gem install puma`):
 
 ```
-$ puma -p 8080 config.ru
+$ puma -b tcp://127.0.0.1:8080 config.ru
 ```
 
-or with `rackup -p 8080` (from the `rackup` gem, which uses any Rack server that is installed). Then `http://localhost:8080/` shows the root of the store.
+or with `rackup -o 127.0.0.1 -p 8080` (from the `rackup` gem, which uses any Rack server that is installed). Then `http://localhost:8080/` shows the root of the store.
+
+With `-b tcp://127.0.0.1:8080`, the Rack server takes connections only from this machine. Without it, puma takes connections from every network.
 
 The URL path is the path in the store. For example, `/2021/11/30/2350.png` is read from `2021/11.tar` or from the file `2021/11/30/2350.png`. If both exist, the server uses the file that is not in a tar, as every reader of the store does.
 
-**The server has no authentication and no TLS.** Anyone who can connect can read every file and list every directory. Before you start it on a network, read [Running the server](#running-the-server).
+**The server has no authentication and no TLS.** Anyone who can connect can read every file and list every directory. So the server answers only requests that come from its own machine, unless you give `allow_remote: true`. Before you give it, read [Answering other machines](#answering-other-machines).
+
+## Answering other machines
+
+A request that comes from another machine gets 403. This is so even when the Rack server takes connections from every network.
+
+There are two ways to let other machines read the store:
+
+- **Put a reverse proxy (nginx, Apache) on the same machine, in front of the server.** Nothing changes in `config.ru`: the proxy connects from this machine. The proxy decides who can connect, and it can add passwords and TLS. Keep the Rack server on `127.0.0.1`. If it also takes connections from the network, nothing is lost: those requests get 403.
+- **Give `allow_remote: true`.** Then the server answers every machine that can connect. Do this only on a network where everyone may read every file, or behind a firewall that limits who can connect.
+
+```ruby
+# config.ru
+require "tarstore/server"
+run TarStore::Server.new("/data/images", depth: 2, allow_remote: true)
+```
+
+A reverse proxy on another machine also needs `allow_remote: true`. Then limit the Rack server with a firewall, so that only the proxy can connect.
+
+The server looks at the address of the other end of the connection (`REMOTE_ADDR`), not at headers such as `X-Forwarded-For`. The addresses of this machine are `127.x.x.x` and `::1`. A request with no address, as some Rack servers give for a Unix socket, is taken as this machine. A request that this machine sends to its own network address (not to `localhost` or `127.0.0.1`) comes from that address, so it gets 403 too.
 
 ## Running the server
 
@@ -27,7 +48,7 @@ The URL path is the path in the store. For example, `/2021/11/30/2350.png` is re
 - After an index is made for a tar, the tar is shown as a directory within `listing_ttl` seconds (60 by default). You do not need to restart the server. When an index is removed, the change may take effect only after the open tar is closed. This happens when `cache_size` makes the server close it, or when the server restarts.
 - A file that is read is taken from the new tar at once: a new tar made meanwhile (by `repack`) is not passed over for `listing_ttl`.
 - You do not need to stop the server while `seal`, `prune`, `repack` or `tarstore index` run: it gives the same files with the same contents at every moment. The disk space of a tar that `repack` removed comes back only when the server closes it. See "Reading while seal, prune and repack run" in [02-store.md](02-store.md).
-- There is no authentication and no TLS. Limit who can connect with a firewall, or put a reverse proxy (nginx, Apache) in front of the server.
+- There is no authentication and no TLS. See [Answering other machines](#answering-other-machines).
 - The server works with threaded servers (puma) and with thin. It keeps open tars, up to `cache_size` of them.
 
 ## Options of TarStore::Server.new
@@ -47,6 +68,7 @@ TarStore::Server.new(root_or_store,
 | `cache_control` | the `Cache-Control` header for files that come from a tar. The default is `"public, max-age=86400"`. `nil` sends no header. Files that are not in a tar get no `Cache-Control`. |
 | `inline_limit` | files up to this size are read in one piece. Larger files are sent 64KB at a time. The default is 1MB. |
 | `listing` | the format of a directory listing when the request does not ask for one: `:html` (the default) or `:json`. `:none` turns listings off (see [Turning listings off](#turning-listings-off)). |
+| `allow_remote` | answer requests that come from other machines (see [Answering other machines](#answering-other-machines)). The default is false: such a request gets 403. |
 | `ignore` | names that are never shown. The default is `TarStore::Ignore::DEFAULT`. `[]` shows everything. |
 | `follow_links` | follow symbolic links (passed to the store; see [Showing several stores through links](#showing-several-stores-through-links)). The default is false. |
 | others | passed to `Store.new`: `depth`, `index_dir`, `cache_size`, `listing_ttl`, `time_pattern`, `time_skip`, `time_zone`. |
@@ -63,6 +85,8 @@ get "/images/*" do
                         "PATH_INFO"   => env["PATH_INFO"].delete_prefix("/images")))
 end
 ```
+
+Sinatra passes the address of the client in `env`. So if other machines use the Sinatra application, give `allow_remote: true` here too.
 
 Pass `PATH_INFO` as it came in. Do not pass `params[:splat]`: Sinatra has already decoded the `%XX` in it, and the server decodes it a second time.
 

@@ -239,8 +239,18 @@ module TarStore
     #                   does not say: :html (the default) or :json; or
     #                   :none, no listing at all (see below)
     #   ignore        : names never shown (Ignore::DEFAULT); [] to show everything
+    #   allow_remote  : answer requests that come from other machines
+    #                   (false by default, see below)
     #
     # The other options are passed to Store.new.
+    #
+    # The server has no authentication. So without allow_remote: true, it
+    # answers only requests that come from this machine, and every other
+    # request is 403. The address is REMOTE_ADDR, as the Rack server gives
+    # it: the other end of the connection, not what a header says. A
+    # request without REMOTE_ADDR (a Unix socket) comes from this machine.
+    # A reverse proxy on this machine needs no allow_remote: it is the proxy
+    # that decides who can connect.
     #
     # With listing: :none, a file is served only to who knows its path.
     # Every directory is 404, as a path where nothing is, with or without the
@@ -250,9 +260,13 @@ module TarStore
     # control.
     #
     def initialize (store, types: {}, cache_control: "public, max-age=86400",
-                    inline_limit: 1 << 20, listing: :html, ignore: Ignore::DEFAULT, **options)
+                    inline_limit: 1 << 20, listing: :html, ignore: Ignore::DEFAULT,
+                    allow_remote: false, **options)
       unless listing == :json or listing == :html or listing == :none
         raise ArgumentError, "listing should be :json, :html or :none"
+      end
+      unless allow_remote == true or allow_remote == false
+        raise ArgumentError, "allow_remote should be true or false"
       end
       @ignore = Ignore.new(ignore)
       if store.is_a?(Store) and not options.empty?
@@ -263,11 +277,16 @@ module TarStore
       @cache_control = cache_control
       @inline_limit  = inline_limit
       @listing       = listing
+      @allow_remote  = allow_remote
     end
 
     def call (env)
       begin
-        response = respond(env)
+        if @allow_remote == true or Server.local?(env["REMOTE_ADDR"])
+          response = respond(env)
+        else
+          response = plain(403, REMOTE_REFUSED)
+        end
       rescue NotFound
         response = plain(404, "not found")
       rescue Error, SystemCallError, IOError, EncodingError => error
@@ -278,6 +297,24 @@ module TarStore
         return without_body(response)
       end
       return response
+    end
+
+    REMOTE_REFUSED = "forbidden: this server answers only requests from its own machine " \
+                     "(allow_remote: true of TarStore::Server.new changes it)"
+
+    # 127.x.x.x, ::1, and 127.x.x.x written as an IPv6 address
+    LOCAL_ADDRESS = /\A(?:(?:::ffff:)?127(?:\.\d{1,3}){3}|::1)\z/i
+
+    #
+    # True if a request with this REMOTE_ADDR comes from this machine. No
+    # address (a Unix socket) is this machine; an address that is not
+    # understood is not.
+    #
+    def self.local? (address)
+      if address.nil? or address.empty?
+        return true
+      end
+      return LOCAL_ADDRESS.match?(address)
     end
 
     # undoes the %XX of a URL path; the result is a byte string

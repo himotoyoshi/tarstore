@@ -41,6 +41,7 @@ Do not do these, even when they look like a fix:
 | "left by a tarstore run that stopped, or in use by one running now"; files named `.tarstore-…` | [Files named .tarstore-… are left](#files-named-tarstore--are-left) |
 | "a store of its own (it has tarstore.yml): not looked into", or "index_dir … is the one of the store at …" | [A store of its own, or an index_dir of another store](#a-store-of-its-own-or-an-index_dir-of-another-store) |
 | "unknown setting: KEY" | [An unknown setting in tarstore.yml](#an-unknown-setting-in-tarstoreyml) |
+| The HTTP server answers 403 to another machine: "forbidden: this server answers only requests from its own machine" | [The server answers 403 to another machine](#the-server-answers-403-to-another-machine) |
 | On a Mac, the Finder or Quick Look stops responding on a store mounted with rclone | [The Finder stops responding on a store mounted with rclone](#the-finder-stops-responding-on-a-store-mounted-with-rclone) |
 | A message of `tarstore mount`, of `fusermount` or of Samba | "Problems and their causes" in [06-mount.md](06-mount.md#problems-and-their-causes) |
 
@@ -209,6 +210,14 @@ If `repack` reports "D.tar.repack is there, but it is not a tar that repack left
 **Cause**: the key is misspelled, or it is a setting of a later version of tarstore.
 
 **What to do**: correct the key. If a later version wrote it, write in the store with that version.
+
+## The server answers 403 to another machine
+
+**What you see**: a request to `TarStore::Server` from another machine gets 403, with "forbidden: this server answers only requests from its own machine". The same request made on the machine of the server is answered.
+
+**Cause**: this is not damage. The server has no authentication, so from version 2.0.0 it answers only its own machine unless it is told otherwise. Version 1.0.0 answered every machine.
+
+**What to do**: read "Answering other machines" in [05-server.md](05-server.md#answering-other-machines). Put a reverse proxy on the same machine, or give `allow_remote: true` to `TarStore::Server.new` if everyone who can connect may read every file.
 
 ## The Finder stops responding on a store mounted with rclone
 

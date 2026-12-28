@@ -126,7 +126,7 @@ store = TarStore::Store.new("images")
 store.read("2020/11/01/0000.png")
 ```
 
-Over HTTP, as a Rack application (see [docs/05-server.md](docs/05-server.md); the server has no authentication):
+Over HTTP, as a Rack application (see [docs/05-server.md](docs/05-server.md); the server has no authentication, and answers only its own machine unless told otherwise):
 
 ```ruby
 # config.ru
