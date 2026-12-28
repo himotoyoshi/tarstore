@@ -186,6 +186,26 @@ One thread takes every request of the kernel and answers it at once, except a re
 
 More threads for all requests would not be faster. Answering a request is mostly work in Ruby, and Ruby runs one thread at a time; with many small files read at once, such threads were 2 times slower in a test.
 
+## How much memory it uses
+
+The memory of the command grows with the number of files that programs have looked at, not with the size of the store. It is used for two things:
+
+- **The listings that are remembered.** At most 2,000,000 names are kept, in all directories together. When there are more, the oldest listings are dropped. With `--cache 0`, none is kept.
+- **A table of the files and directories that the kernel knows.** The kernel asks for a file by a number, and the command must keep the path of each number until the kernel says that it no longer needs it. The kernel says so when it needs its own memory for something else, so a server with more memory keeps more of them.
+
+So a store of 100 million files does not need more memory when programs read only a part of it. A program that looks at every file (`find`, `du`, `rsync`, a backup) makes the command use the most.
+
+**The numbers here are from one machine only, and are given as a guide, not as a promise** (Linux 6.18, Ruby 3.3, 16 GB of memory, a test store with paths of 37 bytes and 20,000 files in a directory). Another kernel, another version of Ruby, longer paths or a different amount of memory give other numbers.
+
+| What was done | Memory of the command |
+|---|---|
+| just mounted | 23 MB |
+| `find` looked at each of 2 million files once | 650 to 670 MB in two runs (about 320 to 330 bytes for a file) |
+| the same again, after more than `--cache` seconds | 760 MB |
+| `find` listed 3 million files, with no look at each file | 370 MB; about 175 bytes for a name up to 2,000,000 names, then almost nothing more |
+
+If the server has little memory and a program walks through the whole store, watch the memory of the command the first time. When the server has no memory left, the kernel stops the process that answers, and DIR is unmounted: see [If the mount goes away](#if-the-mount-goes-away).
+
 ## How it works
 
 - `tarstore mount` runs `fusermount`, which mounts an empty FUSE file system at DIR and gives tarstore the open device `/dev/fuse`. The kernel then sends each request on that device (look up a name, list a directory, read part of a file), and tarstore writes the answers back.
