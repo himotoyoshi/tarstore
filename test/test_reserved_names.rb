@@ -57,7 +57,7 @@ class TestReservedNames < TarStoreTest
       assert_equal ["2021/01/0900.jpg"], archive.names
     }
     expected = RESERVED.map { |name| "2021/01/" + name } + ["2021/backup.tar"]
-    assert_equal expected.sort, result.skipped.sort
+    assert_equal expected.sort, result.left.map { |left| left.name }.sort
   end
 
   def test_pack_in_a_store_with_a_depth_takes_the_tar_files
@@ -68,7 +68,7 @@ class TestReservedNames < TarStoreTest
                  TAR_FILES.map { |name| "2021/01/" + name }
       assert_equal expected.sort, archive.names.sort
     }
-    assert_equal WORKING.map { |name| "2021/01/" + name }.sort, result.skipped.sort
+    assert_equal WORKING.map { |name| "2021/01/" + name }.sort, result.left.map { |left| left.name }.sort
   end
 
   def test_pack_at_another_level_leaves_out_what_falls_on_the_tar_level
@@ -76,9 +76,9 @@ class TestReservedNames < TarStoreTest
     directory = File.join(@root, "cam")
     write_file(File.join(directory, "2020.tar"), "a tar at the level of the tars")
     result = TarStore.pack(directory, into: File.join(@dir, "cam.tar"))
-    assert_includes result.skipped, "cam/2020.tar"
-    assert_includes result.skipped, "cam/2021/01/.tarstore-x"
-    refute_includes result.skipped, "cam/2021/01/inner.tar"
+    assert_includes result.left.map { |left| left.name }, "cam/2020.tar"
+    assert_includes result.left.map { |left| left.name }, "cam/2021/01/.tarstore-x"
+    refute_includes result.left.map { |left| left.name }, "cam/2021/01/inner.tar"
   end
 
   def test_prune_keeps_them_and_their_directory

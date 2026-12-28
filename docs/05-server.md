@@ -14,7 +14,7 @@ Start it with a Rack server, in the directory of `config.ru`. For example, with 
 $ puma -p 8080 config.ru
 ```
 
-or with `rackup -p 8080` (from the `rackup` gem, which uses any Rack server that is installed). Then `http://localhost:8080/` shows the root of the store. For WebDAV under puma, see [Mounting a store with WebDAV](#mounting-a-store-with-webdav) below.
+or with `rackup -p 8080` (from the `rackup` gem, which uses any Rack server that is installed). Then `http://localhost:8080/` shows the root of the store.
 
 The URL path is the path in the store. For example, `/2021/11/30/2350.png` is read from `2021/11.tar` or from the file `2021/11/30/2350.png`. If both exist, the server uses the file that is not in a tar, as every reader of the store does.
 
@@ -23,12 +23,12 @@ The URL path is the path in the store. For example, `/2021/11/30/2350.png` is re
 ## Running the server
 
 - **Run the server as a user that can only read the store**, not as root.
-- **The server writes nothing**, neither in the store nor in an index directory. Indexes are made by `pack`, `seal` and `tarstore index`. If these commands write to an index directory, give the server the same index directory. Set it with `index_dir:` in `tarstore.yml` (every command and the server read it) or with `TARSTORE_INDEX_DIR`.
+- **The server writes nothing**, neither in the store nor in an index directory. Indexes are made by `pack`, `seal` and `tarstore index`. If these commands write to an index directory, give the server the same index directory. Set it with `index_dir:` in `tarstore.yml` (every command and the server read it), or give `index_dir:` to `TarStore::Server.new`.
 - After an index is made for a tar, the tar is shown as a directory within `listing_ttl` seconds (60 by default). You do not need to restart the server. When an index is removed, the change may take effect only after the open tar is closed. This happens when `cache_size` makes the server close it, or when the server restarts.
 - A file that is read is taken from the new tar at once: a new tar made meanwhile (by `repack`) is not passed over for `listing_ttl`.
 - You do not need to stop the server while `seal`, `prune`, `repack` or `tarstore index` run: it gives the same files with the same contents at every moment. The disk space of a tar that `repack` removed comes back only when the server closes it. See "Reading while seal, prune and repack run" in [02-store.md](02-store.md).
 - There is no authentication and no TLS. Limit who can connect with a firewall, or put a reverse proxy (nginx, Apache) in front of the server.
-- The server works with threaded servers (puma) and with thin. It keeps open tars, up to `cache_size` of them. For WebDAV under puma 6 or later, see [Mounting a store with WebDAV](#mounting-a-store-with-webdav).
+- The server works with threaded servers (puma) and with thin. It keeps open tars, up to `cache_size` of them.
 
 ## Options of TarStore::Server.new
 
@@ -64,11 +64,11 @@ get "/images/*" do
 end
 ```
 
-Pass `PATH_INFO` as it came in. Do not pass `params[:splat]`: Sinatra has already decoded the `%XX` in it, and the server decodes it a second time. A Sinatra `get` route also passes on only `GET` and `HEAD`, so WebDAV does not work through it.
+Pass `PATH_INFO` as it came in. Do not pass `params[:splat]`: Sinatra has already decoded the `%XX` in it, and the server decodes it a second time.
 
 ## Which requests the server answers
 
-- The server answers `GET` and `HEAD`, and for WebDAV `OPTIONS` and `PROPFIND`. Every other method (`PUT`, `DELETE`, `MKCOL`, `LOCK`, and so on) gets 405.
+- The server answers `GET`, `HEAD` and `OPTIONS`. Every other method (`PUT`, `DELETE`, `PROPFIND`, and so on) gets 405. There is no WebDAV: to show a store as a directory, mount it on Linux (see [06-mount.md](06-mount.md)).
 - The path is percent-decoded and used as bytes. So names that are not valid UTF-8 can be fetched.
 - A request for a directory without the trailing `/` gets a 301 redirect to the same path with the `/`. With `listing: :none` it gets 404.
 - These paths get 404:
@@ -134,45 +134,10 @@ run TarStore::Server.new("/data/images", depth: 2, listing: :none)
 With `listing: :none`, the server gives no listing, whatever the request asks for. Only a person who knows the path of a file can fetch it. The files are still not secret: anyone who learns a path can fetch the file.
 
 - Every directory gets 404, with or without the trailing `/`. This includes the root. The answer is the same as for a path where nothing exists. So a client can not tell a directory from a missing path. (A 403 or a redirect would tell it.)
-- WebDAV is off. `PROPFIND` gets 405. `OPTIONS` answers `Allow: OPTIONS, GET, HEAD` without a `DAV` header, so a client does not try to mount the store.
 - A tar without an index is not served as a file. Its name is easy to guess, and it contains all of its files.
 - Files are served in the same way as before, with `Range`, `ETag` and 304.
 
 This is not access control. It only hides names. Names made from times, for example `2021/11/30/2350.png`, are easy to guess. Hiding names helps only when the names have a part that can not be guessed. Names can also become known in other ways: as URLs in `Referer` headers, in access logs, in proxies and caches (`cache_control` is still `public` by default), and in links sent to other people. A 200 or a 404 also tells whether a file exists. You still have to decide who may see what in front of the server (see [Running the server](#running-the-server)).
-
-## Mounting a store with WebDAV
-
-The server supports WebDAV class 1, read-only (`DAV: 1`, no locks). So a store can be mounted as a read-only directory.
-
-```bash
-mount_webdav -S -o rdonly http://host:9292/ /Volumes/images   # macOS
-```
-
-```bash
-rclone lsl --webdav-url http://host:9292/ :webdav:
-```
-
-In the Finder, "Connect to Server" with `http://host:9292/` does the same.
-
-**With puma 6 or later**, add `supported_http_methods :any` to the puma config (`puma -C puma.rb`). Without it, puma itself answers `PROPFIND` with 501, and the request never reaches the server. Then no WebDAV client can list a directory. (This was tried with puma 7.1 and 8.1. WEBrick passes `PROPFIND` to the server.)
-
-```ruby
-# puma.rb
-supported_http_methods :any
-```
-
-- `PROPFIND` accepts `Depth: 0` or `Depth: 1`. `Depth: infinity`, or no `Depth` header, gets 403 (`propfind-finite-depth`). The server does not walk a whole tree for one request.
-- The body may ask for `allprop`, `propname`, or some `prop`s. An empty body means `allprop`. The server reads only the elements and their namespaces. Namespace declarations have the same scope as in XML. Comments and CDATA are skipped. The body may be up to 64KB: a larger body gets 413, and a body that can not be read gets 400. A request may ask for at most 64 properties.
-- A file has `resourcetype`, `getcontentlength`, `getlastmodified`, `getetag` (the same value as `GET` gives), `getcontenttype` and `displayname`. A directory has only `resourcetype` and `displayname`. A directory has no time, because the server would have to look into every directory below it.
-- `href` starts with `SCRIPT_NAME`, without any change. Pass `SCRIPT_NAME` percent-encoded, as Rack does. In the rest of the path, every byte outside `A-Za-z0-9-._~/` is written as `%XX`, so every name can be sent back in a request. A name that is not valid UTF-8, or that has a character XML can not hold, has no `displayname`.
-- The answer to `Depth: 1` is sent one entry at a time.
-
-These clients were tried:
-
-- macOS `mount_webdav`. It mounts read-only even without `-o rdonly`, because the server has no locks. Files in tars read back byte for byte. The `._` names that it asks for get 404, and the server does not look at the disk for them.
-- `rclone` with its `webdav` backend: list and copy work, and writes are refused. With the `http` backend, `rclone` sends one `HEAD` per file to get sizes and times. With the `webdav` backend, it gets them for a whole directory in one `PROPFIND`.
-
-Windows has not been tried.
 
 ## Showing several stores through links
 
@@ -188,10 +153,10 @@ run TarStore::Server.new("/srv/hub", follow_links: true)
 - Put no `tarstore.yml` in the hub directory, and do not pass `depth`. Without a depth, a tar with an index is read as a tar at any level, so stores with different depths can be in one hub. With a depth, the tars of a store that are not at that level are shown as the plain files `NAME.tar` and `NAME.tar.idx`.
 - The names that a store keeps for itself (its `tarstore.yml`, tars and indexes) stay hidden. The server decides this by the name in the path. A link with another name (for example `conf -> .../tarstore.yml`) shows the file it points to, like any other file.
 - On a file system that ignores letter case, other spellings of a name are found too (for example `/IMAGES/...`). The names that a store keeps for itself stay hidden in any letter case.
-- Put the indexes in the same directory as the tars, or set `index_dir:` in `tarstore.yml` of each store. An index in a directory given only by `--index-dir` or `TARSTORE_INDEX_DIR` is found by the real path of the tar (every link on the way resolved).
+- Put the indexes in the same directory as the tars, or set `index_dir:` in `tarstore.yml` of each store. An index in a directory given only by `--index-dir` (or `index_dir:`) is found by the real path of the tar (every link on the way resolved).
 - Anyone who can write in the hub or in a store can make any file of the machine visible with one link. Use this feature only where that is not a problem.
 
-This was tried with `rclone` (`http` and `webdav`) and with `find` on a macOS WebDAV mount. One of the stores had a link back up. Each tool listed every file once and then stopped.
+This was tried with `rclone` (`http`). One of the stores had a link back up. It listed every file once and then stopped.
 
 ## Memory use of the server
 

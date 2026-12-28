@@ -15,8 +15,7 @@ module TarStore
   #   - on the error output, "tarstore: ..." for what goes wrong or is
   #     left out, and for advice.
   #
-  #   exit status: 0 success, 1 something failed, 2 wrong usage,
-  #                3 snapshot --skip-unreadable left something out
+  #   exit status: 0 success, 1 something failed, 2 wrong usage
   #
   class CLI
 
@@ -46,8 +45,7 @@ module TarStore
         tarstore remove-all-indexes ROOT        remove every index of a store, after asking: the tars stay,
                                                 but the hashes in the indexes are lost
 
-      exit status: 0 success, 1 something failed, 2 wrong usage,
-                   3 snapshot --skip-unreadable left something out
+      exit status: 0 success, 1 something failed, 2 wrong usage
 
       options:
     TEXT
@@ -68,7 +66,7 @@ module TarStore
       "seal"     => [:depth, :order, :dry_run, :include_last, :quiet],
       "prune"    => [:store, :depth, :dry_run, :quiet],
       "repack"   => [:store, :depth, :dry_run, :quiet],
-      "snapshot" => [:depth, :order, :dry_run, :quiet, :skip_unreadable, :unreadable_log],
+      "snapshot" => [:depth, :order, :dry_run, :quiet],
       "mount"    => [:depth, :cache, :umask, :allow_other, :user, :threads],
       "remove-all-indexes" => [:depth, :dry_run, :yes, :quiet],
     }.freeze
@@ -108,9 +106,6 @@ module TarStore
        "status, seal, list PATH, cat PATH, unpack --store, prune --store, repack --store, snapshot, mount, " +
        "remove-all-indexes: " +
        "the level of the directories (default: from tarstore.yml)"],
-      [:skip_unreadable, ["--skip-unreadable"],
-       "snapshot: leave out what can not be read for a bad sector or corrupt data"],
-      [:unreadable_log, ["--unreadable-log FILE"], "snapshot: add a line to FILE for each of them", nil, :name],
       [:cache, ["--cache SECONDS", Float],
        "mount: for how long a listing is remembered (default: 60; 0 for not at all)"],
       [:umask, ["--umask MASK"], "mount: what is taken from the modes 444 and 555 (default: 022)", 0o022, UMASK],
@@ -131,7 +126,7 @@ module TarStore
     LABELS = {
       :ok => "ok", :fail => "NG", :skip => "skip", :seal => "seal", :prune => "prune",
       :repack => "repack", :tar => "tar", :index => "index", :copy => "copy",
-      :same => "same", :leave => "leave", :unread => "unread", :remove => "remove",
+      :same => "same", :leave => "leave", :remove => "remove",
     }.freeze
 
     LABEL_WIDTH = LABELS.values.map { |label| label.size }.max
@@ -481,15 +476,11 @@ module TarStore
       unless arguments.size == 2
         raise UsageError, "snapshot takes a source directory and a destination directory"
       end
-      if @unreadable_log and not @skip_unreadable
-        raise UsageError, "--unreadable-log goes with --skip-unreadable"
-      end
       source, dest = arguments
       require_depth(source, "the source")
       begin
         snapshotter = Snapshotter.new(source, dest, depth: @depth, order: @order, dry_run: @dry_run,
-                                      index_dir: @index_dir, skip_unreadable: @skip_unreadable,
-                                      unreadable_log: @unreadable_log)
+                                      index_dir: @index_dir)
         result      = snapshotter.run { |event|
           if event.action == :leave
             notice("#{event.path}: left out (#{event.detail})")
@@ -502,20 +493,11 @@ module TarStore
         # the reader went away; the copy is not finished, whatever was printed
         return 1
       end
-      actions = [:tar, :index, :copy, :same, :skip, :leave, :fail]
-      actions << :unread if @skip_unreadable
-      summary(counts_of(result, actions))
+      summary(counts_of(result, [:tar, :index, :copy, :same, :skip, :leave, :fail]))
       if not @dry_run and not result.finished
         notice("#{dest}: not finished; run it again to go on")
       end
-      if result.unread > 0 and @unreadable_log.nil?
-        notice("#{result.unread} could not be read and were not copied; no log of them was kept")
-      end
-      unless result.ok?
-        return 1
-      end
-      # 3, not 1: running it again would not read them either
-      return ( result.unread > 0 ) ? 3 : 0
+      return ( result.ok? ) ? 0 : 1
     end
 
     #
@@ -550,7 +532,7 @@ module TarStore
       unlisted = []
       with_store_place(path) { |store, name|
         if not name.empty? and not store.directory?(name)
-          location = store.stat(name)
+          location = store.locate(name)
           if location.nil?
             raise Error, "no such file or directory: #{path}"
           end
@@ -561,7 +543,7 @@ module TarStore
         store.names(prefix: ( name.empty? ) ? nil : lead).each { |found|
           shown = File.join(path, found[lead.size..-1])
           if @long
-            location = store.stat(found)
+            location = store.locate(found)
             next if location.nil?   # removed since it was listed
             print_listed(shown, location.size, location.mtime)
           else

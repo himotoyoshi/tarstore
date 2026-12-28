@@ -6,15 +6,13 @@ module TarStore
   #   1. it can be walked from the beginning to the end
   #   2. the index, if there is one, agrees with what the walk found
   #   3. the content of every member agrees with the sha256 in the index
-  #   4. the count and the total size agree with NAME.tar.list, if present
   #
   # With fill (Index.fill_hash), the sha256 values that the index lacks are computed and
   # written (the index is created if there is none).
   #
   class Verifier
 
-    LIST_SUFFIX = ".list"
-    SHOWN       = 10
+    SHOWN = 10
 
     # what to do when the index lists members the tar does not hold (also said by tarstore index)
     LOST_MEMBERS_ADVICE = "if the tar is damaged, put back a good copy of it; if only the index is " +
@@ -115,7 +113,6 @@ module TarStore
         compare_with_index(entries, indexed)
       end
       missing = check_contents(file, entries, indexed || {})
-      check_list(scan)
       entries.each { |entry| @result.checked[entry.name.b] = entry }
       @result.device = stat.dev
       @result.inode  = stat.ino
@@ -309,45 +306,6 @@ module TarStore
       report("whose content does not match the hash in the index", mismatched)
       @mismatched = mismatched.size
       return missing
-    end
-
-    #
-    # NAME.tar.list is the output of "tar tvf". Only the number of files
-    # and their total size are compared: the names in it can not be cut
-    # out reliably, and their form depends on the tar and on the locale.
-    #
-    def check_list (scan)
-      path = @path + LIST_SUFFIX
-      unless File.file?(path)
-        return false
-      end
-      files    = 0
-      links    = 0
-      bytes    = 0
-      unparsed = 0
-      File.foreach(path, mode: "rb") { |line|
-        case line[0]
-        when "-"
-          files += 1
-          if line =~ /\A-\S*\s+[^\s\/]+\/\S+\s+(\d+)\s/n
-            bytes += $1.to_i
-          else
-            unparsed += 1
-          end
-        when "h"
-          links += 1
-        end
-      }
-      unless files == scan.files and links == scan.links
-        @result.problems << "#{File.basename(path)} lists #{TarStore.count_of(files, "file")} and #{links} hard links, " +
-                            "the tar has #{scan.files} and #{scan.links}"
-      end
-      if unparsed > 0
-        @result.notes << "sizes in #{File.basename(path)} can not be read; only the count was compared"
-      elsif bytes != scan.bytes
-        @result.problems << "#{File.basename(path)} totals #{TarStore.count_of(bytes, "byte")}, the tar has #{scan.bytes}"
-      end
-      return true
     end
 
     # the path of the index written, or nil if there was no place for it

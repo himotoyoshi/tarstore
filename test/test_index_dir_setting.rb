@@ -2,14 +2,12 @@ require_relative "helper"
 
 #
 # index_dir in tarstore.yml: every command and the Store use it, and a
-# --index-dir or TARSTORE_INDEX_DIR that points elsewhere is refused.
+# --index-dir that points elsewhere is refused.
 #
 class TestIndexDirSetting < TarStoreTest
 
   def setup
     super
-    @saved_env = ENV["TARSTORE_INDEX_DIR"]
-    ENV.delete("TARSTORE_INDEX_DIR")
     @index_dir = File.join(@dir, "indexes")
     @root      = make_store
     File.binwrite(File.join(@root, "tarstore.yml"), "depth: 1\nindex_dir: #{@index_dir}\n")
@@ -43,11 +41,6 @@ class TestIndexDirSetting < TarStoreTest
   end
 
   def teardown
-    if @saved_env.nil?
-      ENV.delete("TARSTORE_INDEX_DIR")
-    else
-      ENV["TARSTORE_INDEX_DIR"] = @saved_env
-    end
     super
   end
 
@@ -92,8 +85,7 @@ class TestIndexDirSetting < TarStoreTest
     store = TarStore::Store.new(@root, index_dir: @index_dir + "/")
     assert_equal "AAAA", store.read("2021/a.txt")
     store.close
-    ENV["TARSTORE_INDEX_DIR"] = @index_dir
-    assert_equal "AAAA", TarStore.open(@tar) { |archive| archive.read("2021/a.txt") }
+    assert_equal "AAAA", TarStore.open(@tar, index_dir: @index_dir) { |archive| archive.read("2021/a.txt") }
     status, out, _ = tarstore("--index-dir", @index_dir, "cat", @tar, "2021/a.txt")
     assert_equal [0, "AAAA"], [status, out]
   end
@@ -143,9 +135,8 @@ class TestIndexDirSetting < TarStoreTest
       assert_equal 2, status, command
       refute File.exist?(File.join(@root, TarStore::LOCK_NAME)), command
     }
-    ENV["TARSTORE_INDEX_DIR"] = other
-    assert_raises(ArgumentError) { TarStore::Store.new(@root) }
-    assert_raises(ArgumentError) { TarStore.open(@tar) }
+    assert_raises(ArgumentError) { TarStore::Store.new(@root, index_dir: other) }
+    assert_raises(ArgumentError) { TarStore.open(@tar, index_dir: other) }
   end
 
   # a tar outside any store is as before

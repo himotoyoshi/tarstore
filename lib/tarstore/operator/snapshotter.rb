@@ -36,20 +36,13 @@ module TarStore
     #   path   : the path in the source, relative to its root
     #   action : :tar (made), :index (made for a tar left by the last run),
     #            :copy (a loose file), :same (a loose file already there),
-    #            :skip, :leave (left out: not copied), :fail, :unread (could
-    #            not be read, with skip_unreadable: not copied)
+    #            :skip, :leave (left out: not copied), :fail
     #   detail : what was done, or why not
     #
     Event = Report::Event
 
     Result = Struct.new(:events, :dry_run, :finished) do
       include Report
-
-      # what could not be read and was left out (skip_unreadable)
-      def unread
-        return count(:unread)
-      end
-
     end
 
     #
@@ -59,24 +52,11 @@ module TarStore
     #   dry_run : only tell what would be done; nothing is written
     #   index_dir : where else the indexes of the source are (the copy has
     #               its indexes beside its tars)
-    #   skip_unreadable : files (and directories) of the source that can not be
-    #               read for a lost sector or corrupt data (TarStore.unreadable?)
-    #               are left out, each one an :unread Event, instead of
-    #               making their directory fail
-    #   unreadable_log : a file, outside the destination, that gets a line
-    #               for each of them: path, tab, file or directory, tab, errno
     #
     # run yields each Event as it happens, if a block is given.
     #
-    def initialize (source, dest, depth: nil, order: :inode, dry_run: false, index_dir: nil,
-                    skip_unreadable: false, unreadable_log: nil)
+    def initialize (source, dest, depth: nil, order: :inode, dry_run: false, index_dir: nil)
       Packer.check_order(order)
-      if unreadable_log and not skip_unreadable
-        raise ArgumentError, "a log of what could not be read goes with skip_unreadable"
-      end
-      @skip_unreadable = skip_unreadable
-      @unreadable_log = ( unreadable_log.nil? ) ? nil : TarStore.full_path(unreadable_log)
-      @lost     = {}
       @source  = TarStore.full_path(source)
       @dest    = TarStore.full_path(dest)
       @order   = order
@@ -160,36 +140,7 @@ module TarStore
          @real_source.b.start_with?(dest + "/")
         raise RefusedError, "the source and the destination can not be inside each other"
       end
-      # in the destination, it would be shown as a file of the store, or removed as work left behind
-      unless @unreadable_log.nil?
-        log = real_path_of(@unreadable_log)
-        if log == dest or log.start_with?(dest + "/")
-          raise RefusedError, "the log of what could not be read can not be inside the destination"
-        end
-        # snapshot only reads the source
-        if log == @real_source.b or log.start_with?(@real_source.b + "/")
-          raise RefusedError, "the log of what could not be read can not be inside the source"
-        end
-      end
       return true
-    end
-
-    #
-    # Something of the source that could not be read, left out: said as it
-    # happens, and written to the log. kind is "file" or "directory".
-    #
-    def unread (path, kind, error)
-      note(path, :unread, "#{TarStore.errno_name(error)}: #{TarStore.message_of(error)}")
-      unless @unreadable_log.nil? or @dry_run
-        line = [Index.escape(path.b), kind, TarStore.errno_name(error)].join("\t") + "\n"
-        File.open(@unreadable_log, File::WRONLY | File::APPEND | File::CREAT, 0644) { |file| file.write(line) }
-      end
-      return nil
-    end
-
-    # whether an error of reading the source is one to skip
-    def skip? (error)
-      return ( @skip_unreadable and TarStore.unreadable?(error) )
     end
 
     def join_label (prefix, name)
@@ -472,11 +423,7 @@ module TarStore
       begin
         names = TarStore.children_of(directory).sort_by { |name| name.b }
       rescue SystemCallError => error
-        if skip?(error)
-          unread(parts.join("/"), "directory", error)
-        else
-          note(parts.join("/"), :fail, "can not list the directory: #{TarStore.message_of(error)}")
-        end
+        note(parts.join("/"), :fail, "can not list the directory: #{TarStore.message_of(error)}")
         return false
       end
       level = parts.size + 1
@@ -521,12 +468,8 @@ module TarStore
           end
           next
         rescue SystemCallError => error
-          if skip?(error)
-            unread(label, "file", error)
-          else
-            # a directory that can be listed but not entered: nothing in it would be copied
-            note(label, :fail, "can not be looked at: #{TarStore.message_of(error)}")
-          end
+          # a directory that can be listed but not entered: nothing in it would be copied
+          note(label, :fail, "can not be looked at: #{TarStore.message_of(error)}")
           next
         end
         guard(label) {
@@ -565,18 +508,14 @@ module TarStore
     # left out, as the store never reads it). A tar name that can not be
     # looked at (lstat fails, not for being gone) is no tar here, as the
     # store would not read it either; its name goes into unseen, and with a
-    # label it is told (unread, or NG) instead of being taken as missing.
+    # label it is told (NG) instead of being taken as missing.
     #
     def tars_in (directory, names, label = nil, unseen = [])
       return Names.tars_in(directory, names) { |_, path, error|
         unseen << File.basename(path).b
         unless label.nil?
           where = join_label(label, File.basename(path))
-          if skip?(error)
-            unread(where, "file", error)
-          else
-            note(where, :fail, "can not be looked at: #{TarStore.message_of(error)}")
-          end
+          note(where, :fail, "can not be looked at: #{TarStore.message_of(error)}")
         end
       }
     end
@@ -585,15 +524,6 @@ module TarStore
     def first_tar_name? (list, name)
       first = list.map { |_, path| File.basename(path).b }.min
       return first == name.b
-    end
-
-    # no tar is made when none of the files could be read: what was left and not read is told
-    def nothing_read (label, into, prefix, left, skipped)
-      remove_leftover(TarWriter.part_of(into))
-      note_left(prefix, left)
-      note_unread(prefix, skipped)
-      note(label, :skip, "none of its files could be read")
-      return false
     end
 
     # whatever goes wrong with one tar-level directory or file, the others still get their turn
@@ -668,23 +598,12 @@ module TarStore
       modes  = TarWriter.modes_like(loose)
       packer = Packer.new(loose, into: into, order: @order, place: [@depth, @depth],
                           index_beside: true, new_part: true, tar_mode: modes[0],
-                          index_mode: modes[1], skip_unreadable: @skip_unreadable, lost: @lost)
-      begin
-        result = packer.pack
-      rescue NothingReadError
-        return nothing_read(label, into, prefix, tree.left, packer.writer.skipped)
-      end
+                          index_mode: modes[1])
+      result = packer.pack
       note_listed(File.dirname(into), name + ".tar")
       note_left(prefix, result.left)
-      note_unread(prefix, result.unread)
       note(label, :tar, "#{TarStore.count_of(result.files, "file")}, #{TarStore.count_of(result.bytes, "byte")}")
       return true
-    end
-
-    # the members a TarWriter left out because they could not be read
-    def note_unread (prefix, skipped)
-      skipped.each { |member, error| unread(join_label(prefix, member.name), "file", error) }
-      return nil
     end
 
     #
@@ -695,8 +614,7 @@ module TarStore
     #
     def merge_tars (label, parts, tars, into, directory)
       tar_directory = Keeper::TarDirectory.new(label, parts[-1], directory, tars, parts)
-      view = DirectoryView.new(tar_directory, depth: @depth, level: @depth, index_dir: @index_dir,
-                            skip_unreadable: @skip_unreadable)
+      view = DirectoryView.new(tar_directory, depth: @depth, level: @depth, index_dir: @index_dir)
       unless view.ok?
         note(label, :fail, view.problem)
         return false
@@ -719,27 +637,16 @@ module TarStore
       source = mode_source(directory, tars)
       modes  = TarWriter.modes_like(source)
       writer = TarWriter.new(into, owner_from: source, index_beside: true, new_part: true,
-                             tar_mode: modes[0], index_mode: modes[1],
-                             skip_unreadable: @skip_unreadable, lost: @lost)
-      begin
-        written = writer.write(view.members, before_naming: proc {
-          if writer.skipped.size > 0 and writer.skipped.size == shown.size
-            raise NothingReadError, "none of its files could be read"
-          end
-          view.check_tar(writer.part, skipped: writer.skipped.map { |member, _| member }, scan: writer.part_scan)
-          unless view.unchanged?
-            raise PackError, "the source changed while it was being copied"
-          end
-        })
-      rescue NothingReadError
-        return nothing_read(label, into, prefix, view.left, writer.skipped)
-      end
+                             tar_mode: modes[0], index_mode: modes[1])
+      writer.write(view.members, before_naming: proc {
+        view.check_tar(writer.part, scan: writer.part_scan)
+        unless view.unchanged?
+          raise PackError, "the source changed while it was being copied"
+        end
+      })
       note_listed(File.dirname(into), parts[-1] + ".tar")
       note_left(prefix, view.left)
-      note_unread(prefix, writer.skipped)
-      gone   = writer.skipped.map { |member, _| member.name.b }
-      detail = merged_text(shown.reject { |file| gone.include?(file.name.b) }, view)
-      detail += "; unread: #{gone.size}" unless gone.empty?
+      detail = merged_text(shown, view)
       if view.counts.long_owners > 0
         detail += ", #{view.counts.long_owners} owner names too long for a header written empty"
       end
@@ -913,12 +820,7 @@ module TarStore
     # what pack left out of a tar (LooseTree::Left), with the names seen from the root of the source
     def note_left (prefix, left)
       left.each { |item|
-        label = join_label(prefix, item.name)
-        if ( item.why == LooseTree::UNREADABLE or item.why == LooseTree::LOST ) and skip?(item.error)
-          unread(label, ( item.why == LooseTree::UNREADABLE ) ? "directory" : "file", item.error)
-        else
-          note(label, :leave, item.why)
-        end
+        note(join_label(prefix, item.name), :leave, item.why)
       }
       return nil
     end
@@ -948,13 +850,7 @@ module TarStore
         return true
       end
       directory_in_dest(parts[0..-2], true)
-      begin
-        copy_file(File.join(@source, *parts), target, stat)
-      rescue TarWriter::ReadError => error
-        raise unless skip?(error.error)
-        unread(label, "file", error.error)
-        return false
-      end
+      copy_file(File.join(@source, *parts), target, stat)
       note_listed(File.dirname(target), parts[-1])
       note(label, :copy, "#{TarStore.count_of(stat.size, "byte")}")
       return true

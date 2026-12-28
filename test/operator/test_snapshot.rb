@@ -688,15 +688,11 @@ class SnapshotTest < TarStoreTest
     original = File.method(:lstat)
     File.define_singleton_method(:lstat) { |path| path.to_s == bad ? raise(Errno::EIO, path.to_s) : original.call(path) }
     begin
-      plain   = snapshot
-      FileUtils.rm_rf(@dest)
-      skipped = snapshot(skip_unreadable: true)
+      plain = snapshot
     ensure
       File.define_singleton_method(:lstat, original)
     end
     assert_includes plain.events.map { |event| [event.path, event.action] }, ["cam/old.tar", :fail]
-    assert_includes skipped.events.map { |event| [event.path, event.action] }, ["cam/old.tar", :unread]
-    assert skipped.ok?, skipped.events.select { |event| event.action == :fail }.inspect
   end
 
 

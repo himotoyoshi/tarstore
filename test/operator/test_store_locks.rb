@@ -83,9 +83,11 @@ class TestStoreLocks < TarStoreTest
     File.open(other, "ab") { |file| file.write("\0" * 10240) }
     verifier = TarStore::Verifier.new(@tar, fill: true)
     swap     = proc { File.rename(other, @tar) }
-    verifier.define_singleton_method(:check_list) { |scan|
+    # right after the contents were read
+    verifier.define_singleton_method(:check_contents) { |*arguments|
+      missing = super(*arguments)
       swap.call
-      super(scan)
+      missing
     }
     result = verifier.verify
     refute File.exist?(@tar + ".idx")

@@ -47,7 +47,7 @@ ROOT is the root directory of the store, and DIR is the directory to show it at.
 | `--user NAME` | run as root (and then needed): read the store as this user, with the user's groups |
 | `--cache SECONDS` | for how long a listing is remembered (default: 60; 0 for not at all). A change to a file already looked at can take up to twice this time to be seen. |
 | `--umask MASK` | removed from the modes 444 and 555 (default: 022) |
-| `--threads N` | how many threads read files larger than 1 MiB, so that other requests do not wait for them (default: 4; 0 to 64) |
+| `--threads N` | how many threads read large files, so that other requests do not wait for them (default: 4; 0 to 64) |
 | `--depth N` | the level of the directories that become tars (default: from `tarstore.yml`) |
 
 - **DIR must be an empty directory.** The `fusermount` of FUSE 2 does not mount on a directory that is not empty.
@@ -182,7 +182,7 @@ A file that is read while `prune` or `repack` works does not give an error: when
 
 Listing a large directory is fast, because a directory in a tar is listed from the index, without reading the tar. On one server (CentOS 7, Samba 4.10), listing a directory of 2385 files in a tar with `smbclient` took 1.4 seconds the first time, and 0.3 seconds the next time. In tests with the library, a directory in a tar was listed 1.6 to 8 times faster than a directory of the same files on the disk, where each file must be looked at.
 
-One thread takes every request of the kernel and answers it at once, except a read of a large file (more than 1 MiB): such reads go to 4 other threads (`--threads N` to change it). So while one user reads a large file, another user can still list a directory and open small files. With `--threads 0`, every request is answered in turn, by one thread.
+One thread takes every request of the kernel and answers it at once, except a read of a large file: such reads go to 4 other threads (`--threads N` to change it). So while one user reads a large file, another user can still list a directory and open small files. With `--threads 0`, every request is answered in turn, by one thread. Which files count as large may change in a later version.
 
 More threads for all requests would not be faster. Answering a request is mostly work in Ruby, and Ruby runs one thread at a time; with many small files read at once, such threads were 2 times slower in a test.
 

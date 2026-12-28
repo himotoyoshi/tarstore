@@ -47,22 +47,17 @@ module TarStore
     #   depth         : the depth of the store (nil for none)
     #   level         : the level of the directory in the store
     #   index_dir     : where else indexes are
-    #   skip_unreadable : a loose directory or entry that can not be read for a
-    #                lost sector or corrupt data is left (in left) instead of
-    #                refused; what the tars have under its name is left out
-    #                too, as the store would not show it either way
     #   verified      : { path => Verifier::Result } of tars just verified:
     #                the walk of verify is taken for a tar that is still the
     #                file verify read, instead of walking it again
     #
-    def initialize (tar_directory, depth:, level:, index_dir: nil, skip_unreadable: false, verified: {})
+    def initialize (tar_directory, depth:, level:, index_dir: nil, verified: {})
       @tar_directory = tar_directory
       @name          = tar_directory.name.b
       @depth         = depth
       @level         = level
       @index_dir     = index_dir
       @verified      = verified
-      @skip_unreadable = skip_unreadable
       @counts        = Counts.new(0, 0, 0, 0, 0)
       @members       = []
       @shown         = {}
@@ -100,17 +95,14 @@ module TarStore
     # size, the time, the mode and the owner it was meant to have (the
     # contents are checked by TarWriter). PackError if one differs.
     #
-    # skipped: the members TarWriter left out, as they could not be read
     # scan: the walk TarWriter made of it (TarWriter#part_scan); else it is walked here
-    def check_tar (path, skipped: [], scan: nil)
+    def check_tar (path, scan: nil)
       if scan.nil?
         scan = File.open(path, File::RDONLY | File::NOFOLLOW) { |file| Scanner.scan(file.binmode) }
       end
       entries = {}
       scan.entries.each { |entry| entries[entry.name.b] = entry }
-      gone = {}
-      skipped.each { |member| gone[member.name.b] = true }
-      files, directories = @members.reject { |member| gone[member.name.b] }.partition { |member| member.kind == :file }
+      files, directories = @members.partition { |member| member.kind == :file }
       unless entries.size == files.size and scan.dirs.size == directories.size
         raise PackError, "the tar written does not hold what was meant"
       end
@@ -199,12 +191,9 @@ module TarStore
       # the winner of each name: the loose file, then the tars in the order of lookup
       chosen = {}
       ( ( tree.nil? ) ? [] : tree.files ).each { |item| chosen[item.name.b] = [:loose, item] }
-      # what can not be read loose may hide what the tars have there: none of it is taken
-      lost = @left.select { |left| left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST }
-                  .map { |left| left.name.b }
       tars.each { |tar|
         tar[:entries].each { |name, entry|
-          if chosen.key?(name) or lost.any? { |place| name == place or name.start_with?(place + "/") }
+          if chosen.key?(name)
             @counts.shadowed += 1
             @hidden << [name, tar, entry]
           else
@@ -361,10 +350,7 @@ module TarStore
       rescue SystemCallError => error
         refuse "can not list #{@tar_directory.directory}: #{TarStore.message_of(error)}"
       end
-      unreadable = tree.left.find { |left|
-        ( left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST ) and
-          not ( @skip_unreadable and TarStore.unreadable?(left.error) )
-      }
+      unreadable = tree.left.find { |left| left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST }
       unless unreadable.nil?
         refuse "can not list #{unreadable.path}: #{TarStore.message_of(unreadable.error)}"
       end

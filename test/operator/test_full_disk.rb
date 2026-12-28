@@ -9,8 +9,6 @@ class FullDiskTest < TarStoreTest
 
   def setup
     super
-    @saved_env = ENV["TARSTORE_INDEX_DIR"]
-    ENV.delete("TARSTORE_INDEX_DIR")
     @root = make_store
     @d    = File.join(@root, "D")
     write_file(File.join(@d, "a.txt"), "A" * 1000)
@@ -20,11 +18,6 @@ class FullDiskTest < TarStoreTest
   end
 
   def teardown
-    if @saved_env.nil?
-      ENV.delete("TARSTORE_INDEX_DIR")
-    else
-      ENV["TARSTORE_INDEX_DIR"] = @saved_env
-    end
     super
   end
 

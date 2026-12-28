@@ -161,12 +161,10 @@ module TarStore
 
     #
     # Every directory of indexes an index of the store may be in: the one of
-    # tarstore.yml (or --index-dir), and, for a store without one, also
-    # TARSTORE_INDEX_DIR if it names another. A run that used the other
-    # may have left an index there, which must go with its tar.
+    # tarstore.yml, and the one given (--index-dir).
     #
     def index_dirs
-      return [@store_index_dir, @index_dir, ENV["TARSTORE_INDEX_DIR"]]
+      return [@store_index_dir, @index_dir]
                .compact.reject { |dir| dir.empty? }
                .map { |dir| ( dir.respond_to?(:root) ) ? dir : TarStore.full_path(dir) }.uniq
     end

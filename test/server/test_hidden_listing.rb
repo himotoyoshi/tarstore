@@ -65,7 +65,7 @@ class TestHiddenListing < TarStoreTest
     assert_equal missing, request("/cam/2021/01/03/0900.jpg/")
   end
 
-  def test_webdav_is_off
+  def test_there_is_no_webdav
     status, headers, body = request("/", method: "OPTIONS")
     assert_equal [200, "", "OPTIONS, GET, HEAD"], [status, body, headers["allow"]]
     refute headers.key?("dav")

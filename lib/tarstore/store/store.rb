@@ -199,11 +199,6 @@ module TarStore
       return ( location.nil? ) ? nil : location.source
     end
 
-    # the Location of a path (size, mtime, ...), or nil
-    def stat (path)
-      return self.locate(path)
-    end
-
     # the content of a path as a binary String
     def read (path)
       location = self.locate(path)

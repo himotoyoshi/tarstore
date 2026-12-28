@@ -57,7 +57,7 @@ class TestDirectoryView < TarStoreTest
       assert_equal names, archive.names
       names.each { |name|
         assert_equal store.read(name), archive.read(name), name
-        assert_equal store.stat(name).mtime, archive.stat(name).mtime, name
+        assert_equal store.locate(name).mtime, archive.stat(name).mtime, name
       }
     }
     store.close

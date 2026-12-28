@@ -264,22 +264,16 @@ module TarStore
 
     #
     # The directory of indexes to work with. With index_dir in the file, that
-    # one: a directory given (index_dir, or else TARSTORE_INDEX_DIR) that is
-    # another one raises ArgumentError, as indexes put in two places would
-    # leave old ones behind where the tars are made again. Without it, the
-    # one given (nil leaves TARSTORE_INDEX_DIR to Index.candidates).
+    # one: a directory given (index_dir) that is another one raises
+    # ArgumentError, as indexes put in two places would leave old ones
+    # behind where the tars are made again. Without it, the one given.
     #
     def index_dir_given (given)
       if @index_dir.nil?
         return given
       end
-      named = "index_dir"
-      if given.nil? or given.empty?
-        given = ENV["TARSTORE_INDEX_DIR"]
-        named = "TARSTORE_INDEX_DIR"
-      end
       unless given.nil? or given.empty? or File.expand_path(given) == File.expand_path(@index_dir)
-        raise ArgumentError, "#{named} gives #{given}, but #{where} says index_dir: #{@index_dir}"
+        raise ArgumentError, "index_dir gives #{given}, but #{where} says index_dir: #{@index_dir}"
       end
       return StoreIndexDir.new(@index_dir, File.dirname(@path))
     end

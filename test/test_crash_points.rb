@@ -26,21 +26,6 @@ class CrashPointsTest < TarStoreTest
   # a command, how to make the work for it, and what it must have done in the end
   Scenario = Struct.new(:name, :prepare, :command, :after_kill, :rerun, :finished)
 
-  def setup
-    super
-    @saved_env = ENV["TARSTORE_INDEX_DIR"]
-    ENV.delete("TARSTORE_INDEX_DIR")
-  end
-
-  def teardown
-    if @saved_env.nil?
-      ENV.delete("TARSTORE_INDEX_DIR")
-    else
-      ENV["TARSTORE_INDEX_DIR"] = @saved_env
-    end
-    super
-  end
-
   # ----- running in a child, killed at a point ------------------------------
 
   #

@@ -2,7 +2,6 @@ require "json"
 require "time"
 
 require_relative "../tarstore"
-require_relative "webdav"
 
 module TarStore
 
@@ -245,10 +244,9 @@ module TarStore
     #
     # With listing: :none, a file is served only to who knows its path.
     # Every directory is 404, as a path where nothing is, with or without the
-    # "/", so a directory can not be told from nothing; WebDAV is off
-    # (PROPFIND is 405 and OPTIONS does not say DAV); and a tar without an
-    # index is not served as a file, since its name is easy to guess and
-    # it holds every file in it. This hides names, it is not access
+    # "/", so a directory can not be told from nothing; and a tar
+    # without an index is not served as a file, since its name is easy to
+    # guess and it holds every file in it. This hides names, it is not access
     # control.
     #
     def initialize (store, types: {}, cache_control: "public, max-age=86400",
@@ -306,7 +304,7 @@ module TarStore
 
     MARKUP_ESCAPE = { "&" => "&amp;", "<" => "&lt;", ">" => "&gt;", "\"" => "&quot;" }.freeze
 
-    # text in HTML or in XML, in an element or in an attribute in double quotes
+    # text in HTML, in an element or in an attribute in double quotes
     def self.escape_markup (text)
       unless MARKUP.match?(text)
         return text.dup
@@ -316,7 +314,15 @@ module TarStore
 
     MARKUP = /[&<>"]/
 
-    # a name as valid UTF-8 ("?" for what is not), to be shown, or put in JSON or XML
+    # the methods answered; every other one is 405
+    ALLOWED_METHODS = ["OPTIONS", "GET", "HEAD"].freeze
+
+    # the ETag of a file
+    def self.etag_of (mtime, size)
+      return format("\"%x-%x\"", mtime, size)
+    end
+
+    # a name as valid UTF-8 ("?" for what is not), to be shown, or put in JSON
     def self.text_of (name)
       return TarStore.name_text(name.b).scrub("?")
     end
@@ -325,13 +331,13 @@ module TarStore
 
     def respond (env)
       method = env["REQUEST_METHOD"]
-      unless allowed_methods.include?(method)
+      unless ALLOWED_METHODS.include?(method)
         status, headers, body = plain(405, "method not allowed")
-        headers["allow"] = allowed_methods.join(", ")
+        headers["allow"] = ALLOWED_METHODS.join(", ")
         return [status, headers, body]
       end
       if method == "OPTIONS"
-        return options
+        return [200, { "allow" => ALLOWED_METHODS.join(", "), "content-length" => "0" }, []]
       end
       head = ( method == "HEAD" )
       path = Server.unescape(env["PATH_INFO"].to_s)
@@ -341,9 +347,6 @@ module TarStore
       path = path[1..-1]
       if @ignore.ignored_path?(path)
         return plain(404, "not found")
-      end
-      if method == "PROPFIND"
-        return propfind(env, path)
       end
       if path.empty? or path.end_with?("/")
         if @listing == :none
@@ -377,11 +380,6 @@ module TarStore
       end
       parts = Names.split_path(path)
       return ( not parts.nil? and not @store.reserved_at?(parts[-1], parts.size) )
-    end
-
-    # the methods answered: no PROPFIND with listing: :none
-    def allowed_methods
-      return ( @listing == :none ) ? READING_METHODS : ALLOWED_METHODS
     end
 
     def serve (env, path, location, head)

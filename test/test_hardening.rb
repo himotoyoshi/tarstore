@@ -260,24 +260,6 @@ class TestVerifierHardening < TarStoreTest
     assert_equal 1, result.problems.grep(/index says 99 entries but has 5/).size
   end
 
-  def test_tar_list_with_numeric_owners
-    builder = TarBuilder.new
-    builder.file("a.jpg", "jpeg a")
-    path = builder.finish.write(tar_path)
-    # bsdtar: the third field is the uid, not the size
-    File.binwrite(path + ".list", "-rw-r--r--  0 501    0           6 Jan  1  2021 a.jpg\n")
-    result = TarStore.verify(path)
-    assert result.ok?, result.problems.inspect
-    assert_equal 1, result.notes.grep(/only the count was compared/).size
-    # GNU tar: owner/group, also when they are numbers
-    File.binwrite(path + ".list", "-rw-r--r-- 501/20           6 2021-01-01 00:00 a.jpg\n")
-    result = TarStore.verify(path)
-    assert result.ok?, result.problems.inspect
-    assert_empty result.notes.grep(/only the count/)
-    File.binwrite(path + ".list", "-rw-r--r-- 501/20           7 2021-01-01 00:00 a.jpg\n")
-    refute TarStore.verify(path).ok?
-  end
-
 end
 
 class TestStoreHardening < TarStoreTest

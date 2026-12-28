@@ -54,9 +54,9 @@ class TestFollowLinks < TarStoreTest
     # the settings and the tars of the stores stay hidden
     assert_equal 404, request(app, "/cam/tarstore.yml")[0]
     assert_equal 404, request(app, "/images/2020.tar")[0]
-    status, _, xml = request(app, "/cam/site1/", method: "PROPFIND", depth: "1")
-    assert_equal 207, status
-    assert_includes xml, "<D:href>/cam/site1/2021/</D:href>"
+    status, _, json = request(app, "/cam/site1/?format=json")
+    assert_equal 200, status
+    assert_includes JSON.parse(json)["dirs"], "2021"
     app.store.close
   end
 

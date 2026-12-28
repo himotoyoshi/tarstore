@@ -8,7 +8,7 @@ The API is what this page shows, and only that:
 
 - `TarStore.open`, `TarStore.pack`, `TarStore.verify`, `TarStore.unpack`, `TarStore.seal`, `TarStore.prune`, `TarStore.repack`, `TarStore.snapshot`, `TarStore.remove_all_indexes`, `TarStore.take_lock_notes`, `TarStore::Index.rebuild` and `TarStore::Index.fill_hash`;
 - `TarStore::Archive` (what `TarStore.open` gives): `count`, `names`, `entries`, `each`, `include?`, `stat`, `read`, `open`, `scanned?`, `retimed?`, `warnings` and `close`;
-- `TarStore::Store`: `new`, `read`, `include?`, `source`, `stat`, `locate`, `open`, `directory?`, `children`, `names`, `each`, `each_location`, `latest`, `time_of`, `status` and `close`;
+- `TarStore::Store`: `new`, `read`, `include?`, `source`, `locate`, `open`, `directory?`, `children`, `names`, `each`, `each_location`, `latest`, `time_of`, `status` and `close`;
 - `TarStore::Server.new` (see [05-server.md](05-server.md));
 - the results these return, with their fields as named here, and the errors below.
 
@@ -27,7 +27,7 @@ store = TarStore::Store.new("images", depth: 2)    # must agree with the file, i
 store.read("2021/11/30/2350.png")       # the contents as a binary String
 store.include?("2021/11/30/2350.png")
 store.source("2021/11/30/2350.png")     # :file, :tar, or nil
-store.stat("2021/11/30/2350.png")       # a Location, or nil
+store.locate("2021/11/30/2350.png")     # a Location (size, mtime, ...), or nil
 store.open("2021/11/30/2350.png") { |io| io.gets }
 
 store.directory?("2021")                # true for a directory, in a tar or not; it does not list it
@@ -56,7 +56,7 @@ The options of `Store.new`:
 | `time_pattern` | a `strptime` format, matched from the start of the path |
 | `time_skip` | how many path components at the start the pattern skips |
 | `time_zone` | the time zone of those times, for example `"+09:00"` (default: the local zone) |
-| `index_dir` | another place to look for indexes (`DIR/<real path of the tar>.idx`). If `tarstore.yml` gives `index_dir:`, then a different value here, or in `TARSTORE_INDEX_DIR`, is an `ArgumentError`. |
+| `index_dir` | another place to look for indexes (`DIR/<real path of the tar>.idx`). If `tarstore.yml` gives `index_dir:`, then a different value here is an `ArgumentError`. |
 | `cache_size` | how many open tars are kept (default 64) |
 | `listing_ttl` | for how many seconds the list of the tars in a directory is kept (default 60) |
 | `follow_links` | follow symbolic links to files and directories, except a link back to a directory on its own path from the root (default false). This is meant for reading; see [05-server.md](05-server.md). |
@@ -130,7 +130,7 @@ archive.close
 
 - With a block, `TarStore.open` closes the archive when the block ends, and returns the value of the block.
 - `TarStore.open` takes `index_dir:` and `scan:`.
-- The index is looked for in two places: first beside the tar (`NAME.tar.idx`), then under the index directory. The index directory is `index_dir:` of the `tarstore.yml` of the store, else the `index_dir:` argument, else the environment variable `TARSTORE_INDEX_DIR`.
+- The index is looked for in two places: first beside the tar (`NAME.tar.idx`), then under the index directory. The index directory is `index_dir:` of the `tarstore.yml` of the store, else the `index_dir:` argument.
 - An index fits the tar when it records the size and the time of the tar. An index with another size is not used. An index with the same size but another time is used only if some of its members agree with their headers in the tar. This happens when the tar was copied without its time. `archive.retimed?` is then true, and the header of every member is checked before the member is read.
 - Without an index that fits, `TarStore.open` raises `TarStore::NoIndexError`. With `scan: true`, it reads the whole tar instead and keeps the index in memory only. `archive.scanned?` is then true. A tar without its end marker raises `TarStore::TruncatedError`, because members after the last one read may be missing. A tar with data after its end marker raises `TarStore::FormatError`.
 - Reading never writes an index. To write one, use `tarstore index`, `TarStore::Index.rebuild`, `TarStore::Index.fill_hash` or `TarStore.pack`.
@@ -152,7 +152,6 @@ result.links         # how many of these files are hard links to another one
 result.bytes         # the total size of the contents
 result.index_path    # the index
 result.left          # what was not packed, each with name, path and why
-result.skipped       # the names of result.left
 
 TarStore.pack("images/2021/10", into: "/backup/10.tar", order: :name)
 ```
@@ -316,11 +315,10 @@ result = TarStore.snapshot("images", "/mnt/usb/images", dry_run: true,
 }
 result.ok?
 result.finished          # true if the copy was finished
-result.unread            # the number of :unread events
-# action: :tar, :index, :copy, :same, :skip, :leave, :fail, :unread
+# action: :tar, :index, :copy, :same, :skip, :leave, :fail
 ```
 
-`snapshot` also takes `depth:`, `order:`, `skip_unreadable:` and `unreadable_log:`. It raises `TarStore::RefusedError` for a destination it will not work on.
+`snapshot` also takes `depth:` and `order:`. It raises `TarStore::RefusedError` for a destination it will not work on.
 
 ### The state of each directory: `Store#status`
 
@@ -389,7 +387,6 @@ TarStore::Error
                       its index does not have the header that the index records
   PackError           pack was stopped
     ExistsError       the tar is already there
-    NothingReadError  with skip_unreadable, no file of the directory could be read
   RefusedError        snapshot will not work on that destination (nothing was written)
   ConfigError         tarstore.yml can not be understood; a setting that this version
                       does not know, for a command that writes; an index_dir of another store

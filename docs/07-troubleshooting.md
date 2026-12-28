@@ -41,7 +41,6 @@ Do not do these, even when they look like a fix:
 | "left by a tarstore run that stopped, or in use by one running now"; files named `.tarstore-…` | [Files named .tarstore-… are left](#files-named-tarstore--are-left) |
 | "a store of its own (it has tarstore.yml): not looked into", or "index_dir … is the one of the store at …" | [A store of its own, or an index_dir of another store](#a-store-of-its-own-or-an-index_dir-of-another-store) |
 | "unknown setting: KEY" | [An unknown setting in tarstore.yml](#an-unknown-setting-in-tarstoreyml) |
-| A WebDAV client connects, but shows no files | [A WebDAV client can not list a directory](#a-webdav-client-can-not-list-a-directory) |
 | On a Mac, the Finder or Quick Look stops responding on a store mounted with rclone | [The Finder stops responding on a store mounted with rclone](#the-finder-stops-responding-on-a-store-mounted-with-rclone) |
 | A message of `tarstore mount`, of `fusermount` or of Samba | "Problems and their causes" in [06-mount.md](06-mount.md#problems-and-their-causes) |
 
@@ -209,14 +208,6 @@ If `repack` reports "D.tar.repack is there, but it is not a tar that repack left
 **Cause**: the key is misspelled, or it is a setting of a later version of tarstore.
 
 **What to do**: correct the key. If a later version wrote it, write in the store with that version.
-
-## A WebDAV client can not list a directory
-
-**What you see**: the client connects, but shows no files. The log of puma shows `PROPFIND` answered with 501.
-
-**Cause**: puma 6 or later answers methods that it does not know itself, and the request never reaches the server.
-
-**What to do**: add `supported_http_methods :any` to the puma config. See [05-server.md](05-server.md).
 
 ## The Finder stops responding on a store mounted with rclone
 

@@ -23,6 +23,7 @@ Gem::Specification.new do |spec|
     "lib/**/*.rb",
     "bin/*",
     "README.md",
+    "CHANGELOG.md",
     "docs/*.md",
     "LICENSE",
     "tarstore.gemspec",

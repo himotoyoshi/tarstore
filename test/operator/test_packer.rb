@@ -47,7 +47,7 @@ class TestPacker < TarStoreTest
     assert_equal @tar, result.path
     assert_equal [FILES.size + 1, 1], [result.files, result.links]
     assert_equal FILES.values.map { |content| content.bytesize }.sum, result.bytes
-    assert_equal ["2021/latest.jpg"], result.skipped
+    assert_equal ["2021/latest.jpg"], result.left.map { |left| left.name }
     assert_equal @tar + ".idx", result.index_path
 
     assert File.file?(@tar)
@@ -117,13 +117,9 @@ class TestPacker < TarStoreTest
                  File.stat(File.join(out, "2021/01/02/0900-copy.jpg")).ino
     assert File.directory?(File.join(out, "2021/empty-directory"))
 
-    # and GNU tar finds nothing odd in it: its own listing agrees with verify
+    # and GNU tar finds nothing odd in it
     list = IO.popen({ "LC_ALL" => "C" }, [gtar, "-tvf", @tar, :err => [:child, :out]]) { |io| io.read }
     assert $?.success?, list
-    File.binwrite(@tar + ".list", list)
-    result = TarStore.verify(@tar)
-    assert result.ok?, result.problems.inspect
-    assert_empty result.notes.grep(/only the count/)
 
     # a late tar (files only, no directory entries) extracts over the same tree
     write_file(File.join(@directory, "01/02/0930.jpg"), "arrived late")

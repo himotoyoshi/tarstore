@@ -34,10 +34,10 @@ class TestStore < TarStoreTest
   end
 
   def test_stat
-    tar = @store.stat("cam/2021/01/03/0900.jpg")
+    tar = @store.locate("cam/2021/01/03/0900.jpg")
     assert_equal [:tar, 10, TarBuilder::MTIME, "2021/01/03/0900.jpg", "cam/2021/01/03/0900.jpg"],
                  [tar.source, tar.size, tar.mtime, tar.member, tar.name]
-    loose = @store.stat("cam/2022/01/01/0900.jpg")
+    loose = @store.locate("cam/2022/01/01/0900.jpg")
     assert_equal [:file, 0, 10, TarBuilder::MTIME], [loose.source, loose.offset, loose.size, loose.mtime]
   end
 

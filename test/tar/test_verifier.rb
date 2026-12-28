@@ -299,42 +299,13 @@ class TestVerifier < TarStoreTest
     assert_equal 1, result.notes.grep(/hard link target/).size
   end
 
-  def gnu_list (extra = "")
-    return "drwxr-xr-x root/root         0 2021-01-01 00:00 2021/\n" +
-           "-rw-r--r-- root/root         6 2021-01-01 00:00 a.jpg\n" +
-           "-rw-r--r-- root/root        14 2021-01-01 00:00 b.jpg\n" +
-           "hrw-r--r-- root/root         0 2021-01-01 00:00 c.jpg link to a.jpg\n" + extra
-  end
-
-  def test_tar_list_that_agrees
+  # a NAME.tar.list beside the tar (the output of "tar tvf") was compared in 1.0: no longer
+  def test_a_tar_list_is_not_read
     path = build_sample
-    File.binwrite(path + ".list", gnu_list)
+    File.binwrite(path + ".list", "-rw-r--r-- root/root         1 2021-01-01 00:00 d.jpg\n")
     result = TarStore.verify(path)
     assert result.ok?, result.problems.inspect
-  end
-
-  def test_tar_list_with_another_count_or_size
-    path = build_sample
-    File.binwrite(path + ".list", gnu_list("-rw-r--r-- root/root         1 2021-01-01 00:00 d.jpg\n"))
-    result = TarStore.verify(path)
-    refute result.ok?
-    assert_match(/lists 3 files and 1 hard links, the tar has 2 and 1/, result.problems[0])
-
-    File.binwrite(path + ".list", gnu_list.sub(" 14 ", " 15 "))
-    result = TarStore.verify(path)
-    refute result.ok?
-    assert_match(/totals 21 bytes, the tar has 20/, result.problems[0])
-  end
-
-  def test_tar_list_in_a_form_whose_sizes_can_not_be_read
-    path = build_sample
-    list = "-rw-r--r--  0 root   root        6 Jan  1  2021 a.jpg\n" +
-           "-rw-r--r--  0 root   root       14 Jan  1  2021 b.jpg\n" +
-           "hrw-r--r--  0 root   root        0 Jan  1  2021 c.jpg link to a.jpg\n"
-    File.binwrite(path + ".list", list)
-    result = TarStore.verify(path)
-    assert result.ok?, result.problems.inspect
-    assert_equal 1, result.notes.grep(/only the count was compared/).size
+    assert_empty result.notes.grep(/list/)
   end
 
   def test_fixtures_verify

@@ -100,8 +100,19 @@ class TestServer < TarStoreTest
 
   def test_other_methods
     status, headers, = request("/cam/2021/01/03/0900.jpg", method: "POST")
-    assert_equal [405, "OPTIONS, GET, HEAD, PROPFIND"], [status, headers["allow"]]
+    assert_equal [405, "OPTIONS, GET, HEAD"], [status, headers["allow"]]
     assert_equal 405, request("/cam/2021/01/03/0900.jpg", method: "DELETE")[0]
+  end
+
+  def test_there_is_no_webdav
+    status, headers, = request("/", method: "OPTIONS")
+    assert_equal [200, "OPTIONS, GET, HEAD"], [status, headers["allow"]]
+    refute headers.key?("dav")
+    refute headers.key?("ms-author-via")
+    ["/", "/cam/", "/cam/2021/01/03/0900.jpg"].each { |path|
+      status, headers, = request(path, method: "PROPFIND", depth: "1")
+      assert_equal [405, "OPTIONS, GET, HEAD"], [status, headers["allow"]], path
+    }
   end
 
   def test_not_modified

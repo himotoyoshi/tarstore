@@ -276,24 +276,6 @@ module TarStore
     return :linked
   end
 
-  #
-  # The errors of reading a source that a later run would meet again: a
-  # bad sector (EIO), and a file system that found its data corrupt (XFS
-  # EFSCORRUPTED is EUCLEAN, ext4 EFSBADCRC is EBADMSG). Not EACCES: that
-  # one is mended by rights, not lost.
-  #
-  UNREADABLE_ERRORS = ( [:EIO, :EBADMSG, :EUCLEAN].select { |name| Errno.const_defined?(name) }
-                                                  .map { |name| Errno.const_get(name) } ).freeze
-
-  def self.unreadable? (error)
-    return UNREADABLE_ERRORS.any? { |klass| error.is_a?(klass) }
-  end
-
-  # the name of an errno, as written in the log of what could not be read (EIO)
-  def self.errno_name (error)
-    return error.class.name.split("::").last
-  end
-
   # what was written in a directory (a new name in it) must last
   def self.sync_directory (directory)
     begin

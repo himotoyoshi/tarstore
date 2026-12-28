@@ -42,10 +42,6 @@ module TarStore
   class ExistsError < PackError
   end
 
-  # with skip_unreadable, not one file of the directory could be read: no tar is made
-  class NothingReadError < PackError
-  end
-
   # tarstore.yml can not be understood
   class ConfigError < Error
   end

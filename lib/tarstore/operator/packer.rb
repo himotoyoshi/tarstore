@@ -24,15 +24,11 @@ module TarStore
     #   files      : the number of files packed
     #   links      : how many of them are hard links to another one
     #   bytes      : the total size of the contents
-    #   skipped    : member names of what was left out (symbolic links, special
-    #                files, names the store keeps for itself)
     #   index_path : the index file (a tar is not made without one)
-    #   left       : what was left out, as LooseTree::Left (with why)
+    #   left       : what was left out (symbolic links, special files, names
+    #                the store keeps for itself), as LooseTree::Left (with why)
     #
-    #   unread     : [Member, error] of the files left out because they could
-    #                not be read (with skip_unreadable)
-    #
-    Result = Struct.new(:path, :files, :links, :bytes, :skipped, :index_path, :left, :unread)
+    Result = Struct.new(:path, :files, :links, :bytes, :index_path, :left)
 
     # the directory as it was listed (LooseTree), or only the files chosen
     Listing = Struct.new(:dirs, :files, :left)
@@ -72,14 +68,10 @@ module TarStore
     #                  (snapshot removes what a stopped run left first)
     #   tar_mode     : the mode of the tar made (read-only)
     #   index_mode   : the mode of its index (default: 0644 less the umask)
-    #   skip_unreadable : files and directories that can not be read for a lost
-    #                  sector or corrupt data are left out (see TarWriter);
-    #                  the tar holds what could be read (snapshot only)
-    #   lost         : as TarWriter takes it
     #
     def initialize (directory, into: nil, order: :inode, index_dir: nil, slurp_limit: SLURP_LIMIT,
                     only: nil, place: nil, index_beside: false, new_part: false, tar_mode: 0444,
-                    index_mode: nil, skip_unreadable: false, lost: nil)
+                    index_mode: nil)
       Packer.check_order(order)
       @directory   = TarStore.full_path(directory)
       @into        = TarStore.full_path(into || @directory + ".tar")
@@ -97,9 +89,7 @@ module TarStore
       @writer      = TarWriter.new(@into, owner_from: @directory,
                                    index_dir: Config.index_dir_to_write(@into, index_dir),
                                    index_beside: index_beside, new_part: new_part,
-                                   tar_mode: tar_mode, index_mode: index_mode, slurp_limit: slurp_limit,
-                                   skip_unreadable: skip_unreadable, lost: lost)
-      @skip_unreadable = skip_unreadable
+                                   tar_mode: tar_mode, index_mode: index_mode, slurp_limit: slurp_limit)
       @owners      = TarWriter::OwnerNames.new
       @only        = nil
       unless only.nil?
@@ -152,15 +142,12 @@ module TarStore
         unless LooseTree.signature(list_directory) == LooseTree.signature(before)
           raise PackError, "the directory changed while it was being packed: #{@directory}"
         end
-        if @writer.skipped.size > 0 and @writer.skipped.size == before.files.size
-          raise NothingReadError, "none of its files could be read: #{@directory}"
-        end
       })
       entries = written.entries
       places  = entries.map { |entry| [entry.offset, entry.size] }.uniq
       return Result.new(@into, entries.size, entries.size - places.size,
-                        places.map { |_, size| size }.sum, before.left.map { |left| left.name },
-                        written.index_path, before.left, @writer.skipped)
+                        places.map { |_, size| size }.sum,
+                        written.index_path, before.left)
     end
 
     private
@@ -198,10 +185,7 @@ module TarStore
         raise PackError, "can not list the directory: #{TarStore.message_of(error)}"
       end
       # a directory that can not be listed would be missing from the tar unseen
-      unreadable = tree.left.find { |left|
-        ( left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST ) and
-          not ( @skip_unreadable and TarStore.unreadable?(left.error) )
-      }
+      unreadable = tree.left.find { |left| left.why == LooseTree::UNREADABLE or left.why == LooseTree::LOST }
       unless unreadable.nil?
         raise PackError, "can not list the directory: #{TarStore.message_of(unreadable.error)}"
       end

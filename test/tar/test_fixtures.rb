@@ -59,20 +59,6 @@ class TestFixtures < TarStoreTest
     assert_equal short, contents_of("bsdtar-ustar.tar")
   end
 
-  # the output of "tar tvf" of GNU tar, as kept beside the tars made so far
-  def test_tar_list_of_gnu_tar
-    path = fixture_copy("gtar-gnu.tar")
-    FileUtils.cp(File.join(FIXTURES, "gtar-gnu.tar.list"), path + ".list")
-    result = TarStore.verify(path)
-    assert result.ok?, result.problems.inspect
-    assert_empty result.notes.grep(/only the count/)
-
-    # one file less in the list is noticed
-    lines = File.binread(path + ".list").lines
-    File.binwrite(path + ".list", lines.reject { |line| line.include?("obs.csv") }.join)
-    refute TarStore.verify(path).ok?
-  end
-
   # GNU tar writes the hard link the other way round: the copy comes first in name order
   def test_hard_link_written_by_gnu_tar
     ["gtar-gnu.tar", "gtar-pax.tar", "gtar-oldgnu.tar"].each { |name|

@@ -69,7 +69,7 @@ module TarStore
       @config.check_for_writing
       @store_index_dir = @config.index_dir_given(index_dir)
       @store_index_dir.claim(write: false) if @store_index_dir.respond_to?(:claim)
-      @index_dirs = [@store_index_dir, index_dir, ENV["TARSTORE_INDEX_DIR"]]
+      @index_dirs = [@store_index_dir, index_dir]
                       .compact.reject { |dir| dir.empty? }
                       .map { |dir| ( dir.respond_to?(:root) ) ? dir : TarStore.full_path(dir) }.uniq
     end

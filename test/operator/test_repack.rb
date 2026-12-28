@@ -54,7 +54,7 @@ class RepackTest < TarStoreTest
     store = TarStore::Store.new(@root)
     begin
       return store.names(prefix: "D/").map { |name|
-        stat = store.stat(name)
+        stat = store.locate(name)
         [name, [stat.size, stat.mtime, store.read(name)]]
       }.to_h
     ensure
@@ -526,22 +526,27 @@ class RepackTest < TarStoreTest
     assert_equal ["D.tar", "D.tar.idx"], tars
   end
 
-  # an index left in the directory of TARSTORE_INDEX_DIR goes with its tar too
-  def test_indexes_in_every_directory_of_indexes
+  # an index left in the directory of indexes given goes with its tar too
+  def test_an_index_in_the_directory_of_indexes_given
     given = File.join(@dir, "given")
-    other = File.join(@dir, "other")
     late_files("a.txt" => "A-late")
-    stale = TarStore::Index.candidates(tar("D.tar"), index_dir: other)[1]
+    stale = TarStore::Index.candidates(tar("D.tar"), index_dir: given)[1]
     FileUtils.mkdir_p(File.dirname(stale))
     FileUtils.cp(tar("D.tar.idx"), stale)
+    assert repack(index_dir: given).ok?
+    refute File.exist?(stale)
+  end
+
+  # the environment variable of 1.0 is no longer read
+  def test_the_environment_variable_is_not_read
+    other = File.join(@dir, "other")
     before = ENV["TARSTORE_INDEX_DIR"]
     ENV["TARSTORE_INDEX_DIR"] = other
     begin
-      assert repack(index_dir: given).ok?
+      assert_equal [tar("D.tar") + ".idx"], TarStore::Index.candidates(tar("D.tar"))
     ensure
       ENV["TARSTORE_INDEX_DIR"] = before
     end
-    refute File.exist?(stale)
   end
 
   # a header whose uid can not be read is not copied as root's

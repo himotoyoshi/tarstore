@@ -200,16 +200,9 @@ module TarStore
     #   index_mode   : the mode of its index (default: 0644 less the umask)
     #   slurp_limit  : contents up to this size are read whole before their
     #                  header is written
-    #   skip_unreadable : a content that can not be read for a lost sector
-    #                  or corrupt data (TarStore.unreadable?) is left out,
-    #                  whole, instead of stopping the tar; skipped lists them
-    #   lost         : { group => error } of contents met before that could
-    #                  not be read (shared between writers of one run): their
-    #                  names are left out without being read again
     #
     def initialize (into, owner_from: nil, index_dir: nil, index_beside: false, new_part: false,
-                    tar_mode: 0444, index_mode: nil, slurp_limit: SLURP_LIMIT,
-                    skip_unreadable: false, lost: nil)
+                    tar_mode: 0444, index_mode: nil, slurp_limit: SLURP_LIMIT)
       @into        = TarStore.full_path(into)
       @part        = TarWriter.part_of(@into)
       @owner_from  = owner_from
@@ -219,13 +212,9 @@ module TarStore
       @tar_mode    = tar_mode
       @index_mode  = index_mode
       @slurp_limit = slurp_limit
-      @skip        = skip_unreadable
-      @lost        = lost || {}
-      @skipped     = []
     end
 
-    # [Member, error] of what was left out because it could not be read
-    attr_reader :into, :part, :skipped
+    attr_reader :into, :part
 
     # the walk through the part that verify_part made (Scanner::Result): before_naming may look at it
     attr_reader :part_scan
@@ -433,7 +422,6 @@ module TarStore
     def write_part (members)
       @entries   = []
       @first     = {}
-      @skipped   = []
       @unchecked = {}
       out        = @out
       begin
@@ -466,23 +454,7 @@ module TarStore
         @entries << Entry.new(member.name, target.offset, target.size, member.mtime, target.sha256)
         return true
       end
-      if @skip and member.group and @lost.key?(member.group)
-        # another name of a content that could not be read: not read again
-        @skipped << [member, @lost[member.group]]
-        return false
-      end
-      start = out.pos
-      begin
-        entry = write_file(out, member)
-      rescue ReadError => error
-        raise unless @skip and TarStore.unreadable?(error.error)
-        # all or nothing: what was written of it goes, its header too
-        out.truncate(start)
-        out.seek(start)
-        @lost[member.group] = error.error unless member.group.nil?
-        @skipped << [member, error.error]
-        return false
-      end
+      entry = write_file(out, member)
       @first[member.group] = entry unless member.group.nil?
       @unchecked[[entry.offset, entry.size]] = true if member.unchecked
       @entries << entry

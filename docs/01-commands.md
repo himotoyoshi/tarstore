@@ -41,7 +41,6 @@ tarstore repack --store ROOT [-n] [-q] [--depth N]
 tarstore unpack TAR [PREFIX] [-C DIR] [-n] [-q]
 tarstore unpack --store ROOT [-C DIR] [-n] [-q] [--depth N]
 tarstore snapshot SOURCE DEST [-n] [-q] [--depth N] [--order inode|name]
-                  [--skip-unreadable [--unreadable-log FILE]]
 tarstore mount  ROOT DIR [--user NAME] [--allow-other] [--cache SECONDS] [--umask MASK]
                 [--threads N] [--depth N]
 
@@ -125,7 +124,6 @@ ok     images/2021/10.tar: 1 member, 26 bytes
 1. The tar can be read from start to end (the checksums are right, the tar is not cut short, and the end marker is there).
 2. The index agrees with what was found in the tar.
 3. The contents agree with the hashes in the index.
-4. If there is a `NAME.tar.list` (the output of `tar tvf`), the number of files and the total size agree with it.
 
 Some members have no hash to compare with: the tar has no index, or the line of the member has `-`. This is not a problem, but the contents of these members are not checked. The `ok` line then ends with "contents of N not checked (no hash)", and a note on standard error tells why.
 
@@ -306,7 +304,7 @@ The label of each line tells what was done:
 Also:
 
 - **Make a backup of the tars first.** The old `D.tar` is removed, and the older contents that no reader sees can not be restored. Run `tarstore verify` on the tars before, and on the new `D.tar` after.
-- `repack` does not touch a `D.tar.list` or the recovery files of par2 beside the tar: they are still those of the old `D.tar`. After `repack`, make them again for the new `D.tar` (`tar tvf D.tar > D.tar.list`; for par2, see [08-par2.md](08-par2.md)). Until then, `verify` reports the new `D.tar` as NG, because the old `D.tar.list` lists another number of files.
+- `repack` does not touch the recovery files of par2 beside the tar: they are still those of the old `D.tar`. After `repack`, make them again for the new `D.tar` (see [08-par2.md](08-par2.md)).
 - This is another kind of loss than that of `prune`. `prune` removes files whose content a tar holds: the content stays in the tar. `repack` removes the old tar: an older content that a newer file replaced (the hidden members counted in its line) is then in no file and in no tar. Only a backup made before has it.
 - Files that are not in a tar are never removed. Run `tarstore prune` after `repack`.
 - If a run stops at any point, the next run continues the work.
@@ -400,22 +398,7 @@ Any other DEST that is not empty is refused before anything is written (exit sta
 
 Inside DEST, no symbolic link is followed. Put DEST in a place where only you can write.
 
-### Copying from a disk with read errors: `--skip-unreadable`
-
-By default, a file of SOURCE that can not be read makes its directory `NG`. With `--skip-unreadable`, tarstore leaves out a file, a directory or a member of a tar that can not be read because of a bad sector or corrupt data (`EIO`, `EBADMSG`, `EUCLEAN`). It leaves out the whole thing, and copies the rest:
-
-```
-$ tarstore snapshot --skip-unreadable --unreadable-log ~/unread.log -q images /mnt/usb/images
-unread 2021/10/01/0000.png: EIO: Input/output error
-tar    2021/10: 30 files, 2734003 bytes
-...
-```
-
-- Each thing left out is reported on a line that starts with `unread`, also with `-q`. With `--unreadable-log FILE`, a line is also added to FILE. The line has the path, a tab, `file` or `directory`, a tab, and the errno name. FILE must not be inside DEST or inside SOURCE.
-- These are not skipped: missing permissions (`EACCES`; run as root or fix the permissions), errors when writing to DEST, and a SOURCE that changed while it was read.
-- If a member of a `D.tar.repack` can not be read, the older member with the same name in `D.tar` is not used in its place. The copy never shows what SOURCE does not show.
-- A directory in which nothing could be read makes no tar.
-- The copy is finished, but the exit status is 3 (or 1 if anything is `NG`). Running it again would not read these things either.
+A file of SOURCE that can not be read (a bad sector, for example) makes its directory `NG`: no tar is made for that directory, the other directories are still copied, and the copy is not finished (exit status 1). Nothing is left out without a message.
 
 Lines are printed at the time each thing is done. If the output is closed (for example by `| head`), the run stops with exit status 1, and the copy is not finished.
 
@@ -425,8 +408,6 @@ To copy the snapshot to another disk, a copy tool that keeps the times (`rsync -
 |---|---|
 | `-n`, `--dry-run` | only tell what would be done; nothing is written |
 | `-q`, `--quiet` | no line for each plain file copied or already there, and no line for what was skipped |
-| `--skip-unreadable` | leave out what can not be read because of a bad sector or corrupt data (see above) |
-| `--unreadable-log FILE` | with `--skip-unreadable`: add a line to FILE for each thing left out |
 | `--depth N` | the tar level (default: from `tarstore.yml` of SOURCE) |
 | `--order inode\|name` | the order of the files in the tars (as for `pack`) |
 
@@ -514,7 +495,6 @@ tarstore: tarstore index makes the index of a tar again (its hashes are then tak
 - 0: success.
 - 1: something failed. For example: a check, a directory, a file that could not be read, or a destination that `snapshot` refused.
 - 2: wrong usage. For example: an option that does not go with the command, a depth or an index directory that is not the one in `tarstore.yml`, a store with no depth, or `seal` on a store with no `seal_after`.
-- 3: `snapshot --skip-unreadable` left out something that could not be read.
 
 When the output is closed before the command ends (for example, the command is piped into `head`), `list` and `cat` end with 0. The other commands end with 1, as their report was not read whole.
 
@@ -532,7 +512,7 @@ All commands print in the same form:
 
 ## Where indexes are written
 
-Every command takes `--index-dir DIR`. When an index can not be written beside its tar, it is written to `DIR/<real path of the tar>.idx`. The real path is the absolute path with every link on the way resolved, so a tar reached through a link has the same index. The environment variable `TARSTORE_INDEX_DIR` does the same. If the tar is in a store whose `tarstore.yml` has `index_dir:`, that directory is used, and the index is named by the path of the tar under the root of the store (`DIR/2021/10.tar.idx`). Then a `--index-dir` or `TARSTORE_INDEX_DIR` that names another directory is an error.
+Every command takes `--index-dir DIR`. When an index can not be written beside its tar, it is written to `DIR/<real path of the tar>.idx`. The real path is the absolute path with every link on the way resolved, so a tar reached through a link has the same index. If the tar is in a store whose `tarstore.yml` has `index_dir:`, that directory is used, and the index is named by the path of the tar under the root of the store (`DIR/2021/10.tar.idx`). Then a `--index-dir` that names another directory is an error.
 
 Only `pack`, `seal`, `repack`, `snapshot`, `index` and `prune` (when it records hashes) write indexes. Commands that only read do not write indexes. An index is removed by `repack`, when it removes the tar of the index, by `pack`, `seal`, `repack` and `snapshot`, when they make a new tar under a name whose old tar is gone but whose index is still there, and by `remove-all-indexes`. No other command removes an index. A tar with no index, or with an index made for a tar of another size, is not read as part of a store. `tarstore index` makes an index for it.
 

@@ -16,8 +16,6 @@ class TestRemoveAllIndexes < TarStoreTest
 
   def setup
     super
-    @saved_env = ENV["TARSTORE_INDEX_DIR"]
-    ENV.delete("TARSTORE_INDEX_DIR")
     @root = make_store(1)
     write_file(File.join(@root, "2021/a.txt"), "AAAA")
     write_file(File.join(@root, "2021/b.txt"), "BBBB")
@@ -27,11 +25,6 @@ class TestRemoveAllIndexes < TarStoreTest
   end
 
   def teardown
-    if @saved_env.nil?
-      ENV.delete("TARSTORE_INDEX_DIR")
-    else
-      ENV["TARSTORE_INDEX_DIR"] = @saved_env
-    end
     super
   end
 

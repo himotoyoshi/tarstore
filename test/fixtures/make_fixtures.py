@@ -13,9 +13,6 @@ Requires bsdtar (the "tar" of macOS) and GNU tar. Both are called by their
 own names, because "tar" is bsdtar on macOS and GNU tar on Linux. GNU tar is
 looked for as "gtar" (Homebrew: brew install gnu-tar), then as "tar" if that
 one says it is GNU tar.
-
-gtar-gnu.tar.list is the output of "tar tvf" of GNU tar, the form of the
-NAME.tar.list files that verify compares with.
 """
 
 import hashlib
@@ -92,12 +89,6 @@ def run_gtar(root, out, fmt):
         # without these, the pax headers carry atime and ctime, and the pid in their names
         command += ["--pax-option=delete=atime,delete=ctime,exthdr.name=%d/PaxHeaders/%f"]
     subprocess.run(command + sorted(os.listdir(root)), check=True)
-
-
-def write_list(tar_path):
-    env = dict(os.environ, LC_ALL="C", TZ="Asia/Tokyo")
-    with open(tar_path + ".list", "wb") as out:
-        subprocess.run([gnu_tar(), "-tvf", tar_path], check=True, env=env, stdout=out)
 
 
 def run_python_gnu(root, out):
@@ -218,7 +209,6 @@ def main():
             make(out)
             write_expected(out)
             print(name, os.path.getsize(out))
-        write_list(os.path.join(HERE, "gtar-gnu.tar"))
     finally:
         shutil.rmtree(work)
 

@@ -61,7 +61,7 @@ module TarStore
     # directory of indexes is a mirror of the absolute path of the tar.
     #
     def self.candidates (tar_path, index_dir: nil)
-      return places(tar_path, [index_dir || ENV["TARSTORE_INDEX_DIR"]])
+      return places(tar_path, [index_dir])
     end
 
     # beside the tar, then under each directory of indexes given (nil and "" are none)
@@ -406,7 +406,7 @@ module TarStore
     #
     # The directory of indexes is that of the store above the tar, if its
     # tarstore.yml names one (Config.index_dir_for), as for every other
-    # entry; else index_dir, else TARSTORE_INDEX_DIR.
+    # entry; else index_dir.
     #
     def self.rebuild (tar_path, index_dir: nil)
       index_dir = Config.index_dir_to_write(tar_path, index_dir)
