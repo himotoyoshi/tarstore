@@ -232,6 +232,72 @@ class TestServer < TarStoreTest
     }
   end
 
+  # a large file is opened before the status is sent: one that can not be read is 500, not 200 with a body cut short
+  def test_a_large_file_that_can_not_be_read_is_an_internal_error
+    content = "0123456789" * 500
+    app     = TarStore::Server.new(@root, inline_limit: 1000)
+
+    # the index says that the member is larger than the tar
+    tar  = File.join(@root, "cam/2019.tar")
+    File.binwrite(tar, "not a tar file\n" * 100)
+    stat = File.stat(tar)
+    TarStore::Index.write(tar + ".idx", [TarStore::Entry.new("2019/big.csv", 512, 5000, 0, nil)],
+                          stat.size, stat.mtime.to_i)
+    status, headers, body = request("/cam/2019/big.csv", app: app)
+    assert_equal [500, "internal error\n"], [status, body]
+    assert_equal "15", headers["content-length"]
+    assert_match(/tarstore: TarStore::TruncatedError: .*2019\.tar is cut short/, @errors.string)
+    # a part that the tar does have is sent
+    assert_equal [206, 800], request("/cam/2019/big.csv", app: app, range: "bytes=0-799").then { |s, _, b| [s, b.bytesize] }
+    assert_equal 500, request("/cam/2019/big.csv", app: app, range: "bytes=0-1999")[0]
+
+    # a file that the server may not open
+    file = File.join(@root, "cam/2022/big.csv")
+    write_file(file, content)
+    assert_equal [200, content], request("/cam/2022/big.csv", app: app).values_at(0, 2)
+    unless Process.euid == 0
+      File.chmod(0, file)
+      @errors.truncate(0)
+      @errors.rewind
+      status, _, body = request("/cam/2022/big.csv", app: app)
+      assert_equal [500, "internal error\n"], [status, body]
+      assert_match(/tarstore: Errno::EACCES/, @errors.string)
+      File.chmod(0o644, file)
+      # the failure is not remembered
+      assert_equal [200, content], request("/cam/2022/big.csv", app: app).values_at(0, 2)
+    end
+    app.store.close
+  end
+
+  # the file of a large body is closed by each, and by close when each is never called
+  def test_the_file_of_a_large_body_is_closed
+    content = "0123456789" * 500
+    write_file(File.join(@root, "cam/2022/big.csv"), content)
+    app = TarStore::Server.new(@root, inline_limit: 1000)
+    env = { "REQUEST_METHOD" => "GET", "PATH_INFO" => "/cam/2022/big.csv" }
+
+    body = app.call(env)[2]
+    file = body.instance_variable_get(:@file)
+    refute file.closed?
+    assert_nil body.close
+    assert file.closed?
+    assert_nil body.close
+
+    body = app.call(env)[2]
+    file = body.instance_variable_get(:@file)
+    text = "".b
+    body.each { |part| text << part }
+    assert_equal content, text
+    assert file.closed?
+    assert_nil body.close
+
+    # HEAD opens nothing
+    status, headers, body = app.call(env.merge("REQUEST_METHOD" => "HEAD"))
+    assert_equal [200, content.bytesize.to_s], [status, headers["content-length"]]
+    refute_instance_of TarStore::Server::FileBody, body
+    app.store.close
+  end
+
   def test_broken_tar_is_an_internal_error
     # an index that fits the tar by its size and time, but points past its end
     tar  = File.join(@root, "cam/2019.tar")

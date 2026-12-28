@@ -44,35 +44,50 @@ module TarStore
 
     #
     # The body of a large response: read from the file a chunk at a time.
+    # The file is opened when the body is made, before the status is
+    # sent: a file that can not be opened, or that is shorter than the part
+    # asked for, is then an error with its own status, not a body cut short.
     #
     class FileBody
 
       CHUNK_SIZE = 65536
 
       def initialize (store, location, offset, length)
-        @store    = store
-        @location = location
-        @offset   = offset
+        # a loose file moved into a tar meanwhile (prune): the same content, from the tar
+        @file, found = store.open_located(location)
+        @position = found.offset + ( offset - location.offset )
         @length   = length
+        begin
+          if @file.size < @position + @length
+            raise TruncatedError, "#{found.path} is cut short: #{@file.size} bytes, " +
+                                  "and #{@length} at #{@position} were asked for"
+          end
+        rescue Exception
+          @file.close
+          raise
+        end
       end
 
       def each
-        # a loose file moved into a tar meanwhile (prune): the same content, from the tar
-        file, found = @store.open_located(@location)
-        start = found.offset + ( @offset - @location.offset )
         begin
-          position = start
+          position = @position
           left     = @length
           while left > 0
-            data = TarStore.read_exactly(file, [left, CHUNK_SIZE].min, position)
+            data = TarStore.read_exactly(@file, [left, CHUNK_SIZE].min, position)
             yield data
             position += data.bytesize
             left     -= data.bytesize
           end
         ensure
-          file.close
+          self.close
         end
         return self
+      end
+
+      # a Rack server calls it when it is done with the body, also when it never called each
+      def close
+        @file.close unless @file.closed?
+        return nil
       end
 
     end

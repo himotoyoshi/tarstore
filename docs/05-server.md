@@ -113,7 +113,7 @@ Pass `PATH_INFO` as it came in. Do not pass `params[:splat]`: Sinatra has alread
 - `Last-Modified` comes from the time of the file. `ETag` comes from the time and the size. So a file keeps its `ETag` when it is moved from a plain file into a tar.
 - `If-None-Match` and `If-Modified-Since` give 304 when the file has not changed. If both are sent, only `If-None-Match` is used.
 - A `Range` with one range gives 206. A range that starts after the end of the file gives 416. A `Range` with several ranges, or an `If-Range` that does not match the `ETag`, gives the whole file with 200.
-- A damaged tar gives 500. So does an error of the disk while reading. The reason is written to `rack.errors`, and tells the two apart. The server does not remember a failure: each request reads again, so an error that went away gives 200 again, and a damaged tar gives 500 each time. Run `tarstore verify` on the tar to know which it is.
+- A damaged tar gives 500. So does an error of the disk while reading. A file larger than `inline_limit` is opened before the status is sent, so a file that can not be opened, or a tar that is shorter than its index says, gives 500 too. An error that comes later, while such a file is sent, can only cut the answer short. The reason is written to `rack.errors`, and tells the two apart. The server does not remember a failure: each request reads again, so an error that went away gives 200 again, and a damaged tar gives 500 each time. Run `tarstore verify` on the tar to know which it is.
 
 ## Directory listings
 

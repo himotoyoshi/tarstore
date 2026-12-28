@@ -769,15 +769,19 @@ class TestStoreOpensWhatItFound < TarStoreTest
     assert_raises(TarStore::NotFound) { @store.open_file(location) }
   end
 
+  # the body of a large file holds the file that was found, opened before the status is sent:
+  # what is put at its path afterwards is not read
   def test_server_body_read_later
+    content = File.binread(@path)
     app   = TarStore::Server.new(@store, inline_limit: 0)
     env   = { "REQUEST_METHOD" => "GET", "PATH_INFO" => "/" + @name, "rack.errors" => StringIO.new }
     status, _, body = app.call(env)
     assert_equal 200, status
     swap_for_a_link
     text = "".b
-    assert_raises(TarStore::NotFound) { body.each { |part| text << part } }
-    assert_empty text
+    body.each { |part| text << part }
+    assert_equal content, text
+    refute_equal File.binread(@outside), text
 
     status, = app.call(env)
     assert_equal 404, status

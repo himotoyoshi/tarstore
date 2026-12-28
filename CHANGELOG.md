@@ -27,7 +27,8 @@ Fixed:
 - `snapshot --dry-run` said that it would pack a directory which the real run reports as `NG`, because a part of it can not be listed.
 - `mount`: a directory to mount at that was given through a symbolic link did not work. With fusermount 3.14 the mount failed ("Transport endpoint is not connected").
 - The server took seconds or minutes to answer 404 for a path of hundreds of components, in a store without a depth.
+- The server answered 200 and then sent nothing for a file larger than `inline_limit` that it could not open. It now answers 500.
 
-## 1.0.0 (2026-12-22)
+## 1.0.0
 
 The first release.
