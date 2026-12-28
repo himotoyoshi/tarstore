@@ -91,7 +91,17 @@ Then reload Samba (`smbcontrol smbd reload-config`, or restart it).
 - Samba asks for the size of the file system when a directory is opened. The mount answers with the size of the file system that the store is on, with nothing free. (A size of 0 makes Samba write "dfree is broken on this system" in its log.)
 - Mount the store before Samba starts, or Samba shows the empty directory DIR until the store is mounted. See [If the mount goes away](#if-the-mount-goes-away).
 
-Sharing the mount with NFS is not supported.
+## Sharing with NFS
+
+Do not share the mounted directory with NFS: it is not supported. This has not been tried. What follows is what is expected from the way NFS and the mount work.
+
+- An NFS server gives each client a number for a file, and asks for the file by that number later. These are numbers between the kernel and the mount, not the inode numbers that `ls -i` shows. The mount does not keep them: it forgets a file when the kernel lets go of it, and it gives new numbers each time the store is mounted. So a client can read at first, and gets "Stale file handle" later. That is not damage in the store.
+- If a directory above the mounted directory is shared with NFS, the clients see an empty directory at the place of the mount. The NFS server does not go into another file system, unless `crossmnt` or `nohide` is set in `/etc/exports`. Do not set them for the mount.
+
+To read a store from another machine, use one of these:
+
+- Share the mount with Samba (see above), or run the server ([05-server.md](05-server.md)).
+- Share the directory of the store itself with NFS, read-only. The tars and their indexes are plain files, so NFS can carry them. On the other machine, read the store with the library ([04-library.md](04-library.md)), or mount it there with `tarstore mount` (Linux only). Run `pack`, `prune` and `seal` only on the machine that has the disk (see [03-safety.md](03-safety.md)). This way has not been tried yet.
 
 ## Running the mount as a service
 

@@ -535,12 +535,18 @@ module TarStore
     #
     # Why a tar has no index that fits it, with what to do: an index that
     # is there but can not be read is not one to make again (rebuild does
-    # not write over it).
+    # not write over it). With no directory of indexes given, the index
+    # may be in one that was not named: a new index beside the tar would
+    # then take the place of the one made when the files were packed.
     #
     def self.no_index_text (tar_path, index_dir: nil)
       unreadable = unreadable_for(tar_path, index_dir: index_dir)
       if unreadable.nil?
-        return "#{tar_path} has no index: make one with tarstore index"
+        text = "#{tar_path} has no index: make one with tarstore index"
+        if index_dir.nil? or ( index_dir.respond_to?(:empty?) and index_dir.empty? )
+          text += " (or give --index-dir, if the indexes are in an index directory)"
+        end
+        return text
       end
       return "the index of #{tar_path} can not be read (#{unreadable[1]}): see tarstore verify"
     end

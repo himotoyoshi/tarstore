@@ -196,7 +196,7 @@ $ tarstore cat images/2021/10.tar 10/01/0000.png > 0000.png
 `list` of a tar reads only the index. If the tar has no index that fits it, `list`, `cat` and `unpack` still work on the tar. They read the whole tar and keep what they find in memory. For a large tar of many members, this takes time, and memory for each member, at each run. They write nothing, and they print a note on standard error:
 
 ```
-tarstore: images/2021/11.tar has no index: make one with tarstore index; reading the whole tar
+tarstore: images/2021/11.tar has no index: make one with tarstore index (or give --index-dir, if the indexes are in an index directory); reading the whole tar
 ```
 
 A tar without an index must end as a tar should, with its end marker. If the end marker is missing, the tar may be cut short, and files after the last one read may be missing. Then `list`, `cat` and `unpack` stop with an error, and the exit status is 1. `tarstore index` refuses such a tar too.
@@ -475,7 +475,7 @@ tarstore: images/tarstore.yml and images/.tarstore.lock: kept; remove them yours
 tarstore: tarstore index makes the index of a tar again (its hashes are then taken from the tar as it is)
 ```
 
-- It first prints each file that it would remove, and how many hashes would be lost. Then it asks. Only the answer `yes` removes them. Any other answer removes nothing, and the exit status is 1.
+- It first prints each file that it would remove. Then it asks, and tells that the hashes recorded when the files were packed will be lost. With `-n`, and after the removal, it tells of how many files. Only the answer `yes` removes them. Any other answer removes nothing, and the exit status is 1.
 - It asks only on a terminal. Elsewhere (cron, a pipe) it does not read standard input: it removes nothing, and the exit status is 1, unless `--yes` is given. `--yes` removes without asking. With `-n`, it only prints what it would remove, and does not ask.
 - It removes only what tarstore made: the index of each tar of the store, beside the tar and in the index directory; indexes whose tar is gone; working files of indexes left by a run that stopped (`.tarstore-idx.…`); and in the `index_dir` of `tarstore.yml`, the file `.tarstore-store` and the directories that are left empty. Every index in that `index_dir` is removed only when its `.tarstore-store` names this store. Without that file, the `index_dir` may be a wrong path, or shared with other trees: then only the indexes of the tars of this store are removed from it.
 - It does not remove the tars, your files, par2 files, `tarstore.yml`, `.tarstore.lock` or the `index_dir` itself. You wrote `tarstore.yml`, so you remove it, with `.tarstore.lock`, if you no longer use tarstore there.

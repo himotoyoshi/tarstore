@@ -124,6 +124,20 @@ class TestRealMount < TarStoreTest
     }
   end
 
+  # the kernel lists a mount by its real path: a link in the path given must not keep it from being unmounted
+  def test_a_mount_point_given_through_a_link
+    real   = File.realpath(@point)
+    @point = File.join(@dir, "link")
+    File.symlink(real, @point)
+    mount
+    assert_equal ["cam", "other"], Dir.children(@point).sort
+    assert_includes File.read("/proc/self/mountinfo"), " #{real} "
+    status = unmount
+    assert status.success?, @err[0].read
+    refute_includes File.read("/proc/self/mountinfo"), " #{real} "
+    assert_empty Dir.children(real)
+  end
+
   # a signal soon after the start, at any moment, leaves nothing mounted
   def test_a_signal_at_the_start
     options = ( Process.euid == 0 ) ? ["--user", "root"] : []

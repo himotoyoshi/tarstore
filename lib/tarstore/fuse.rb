@@ -706,6 +706,9 @@ module TarStore
       unless File.directory?(mountpoint)
         raise Error, "not a directory: #{mountpoint}"
       end
+      # the kernel lists a mount by its real path: with a link in the path given,
+      # the mount would not be found again, and so not unmounted
+      mountpoint = File.realpath(mountpoint)
       check_settings(root, store_options)
       options = ["ro", "nosuid", "nodev", "default_permissions", "fsname=tarstore", "subtype=tarstore"]
       options << "allow_other" if allow_other

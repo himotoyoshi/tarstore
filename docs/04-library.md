@@ -46,7 +46,7 @@ store.close
 - `open` gives a `File` for a file that is not in a tar, and an `EntryIO` for a member of a tar. With a block, it closes the IO at the end.
 - A `Location` is a struct of `source`, `path` (the file or the tar that holds the contents), `offset`, `size`, `mtime` (in seconds since 1970), `member` (the name in the tar), `name` (the path in the store), `device`, `inode` and `nsec` (the part of the time under a second, for a file not in a tar).
 - `names` collects all the names in memory before it sorts them. This is fine for a day or a month, but heavy for millions of files.
-- A name can be a directory in one place and a file in another: for example, a directory `x` that is not in a tar, and a file `x` in a tar. Then the name is a directory everywhere. `children`, `names` and `each` do not give the file, `locate`, `stat`, `read` and `open` do not find it, and the server and the mount show the directory.
+- A name can be a directory in one place and a file in another: for example, a directory `x` that is not in a tar, and a file `x` in a tar. Then the name is a directory everywhere. `children`, `names` and `each` do not give the file, `locate`, `read` and `open` do not find it, and the server and the mount show the directory.
 
 The options of `Store.new`:
 

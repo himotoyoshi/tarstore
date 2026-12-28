@@ -25,6 +25,8 @@ Fixed:
 
 - `snapshot`: a directory whose only content could not be listed was reported as "no files", and the copy ended as finished without it (exit status 0). It is now `NG`, and the copy is not finished.
 - `snapshot --dry-run` said that it would pack a directory which the real run reports as `NG`, because a part of it can not be listed.
+- `mount`: a directory to mount at that was given through a symbolic link did not work. With fusermount 3.14 the mount failed ("Transport endpoint is not connected").
+- The server took seconds or minutes to answer 404 for a path of hundreds of components, in a store without a depth.
 
 ## 1.0.0 (2026-12-22)
 

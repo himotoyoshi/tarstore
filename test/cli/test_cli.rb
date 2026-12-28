@@ -327,7 +327,7 @@ class TestCLI < TarStoreTest
       status, out, err = tarstore(command, *arguments)
       assert_equal 0, status, command
       refute_empty out, command
-      assert_match(/test\.tar has no index: make one with tarstore index; reading the whole tar/, err, command)
+      assert_match(/test\.tar has no index: make one with tarstore index \(or give --index-dir, if the indexes are in an index directory\); reading the whole tar/, err, command)
     }
     path = build_sample(File.join(@dir, "2021.tar"), index: false)
     status, out, err = tarstore("unpack", "-n", path)

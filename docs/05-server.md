@@ -41,6 +41,11 @@ A reverse proxy on another machine also needs `allow_remote: true`. Then limit t
 
 The server looks at the address of the other end of the connection (`REMOTE_ADDR`), not at headers such as `X-Forwarded-For`. The addresses of this machine are `127.x.x.x` and `::1`. A request with no address, as some Rack servers give for a Unix socket, is taken as this machine. A request that this machine sends to its own network address (not to `localhost` or `127.0.0.1`) comes from that address, so it gets 403 too.
 
+This check keeps the server from being open to a network by mistake. It is not a protection against an attack, and there are two things that it does not see:
+
+- **A program on this machine that passes connections on.** With `ssh -L` or `ssh -R`, `socat`, or the port forwarding of some containers, a request of another machine comes from `127.0.0.1`. It is answered.
+- **A web page in a browser on this machine.** The server does not look at the `Host` header. A site can change the address of its own name to `127.0.0.1` (this is called DNS rebinding). Its page in the browser may then read the store. This has not been tried with a browser. If the files must stay private, do not run the server on a machine where people browse the web.
+
 ## Running the server
 
 - **Run the server as a user that can only read the store**, not as root.

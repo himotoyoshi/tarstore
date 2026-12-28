@@ -70,6 +70,9 @@ module TarStore
     # waited for; the limit only stops a directory that changes without end
     RELIST_LIMIT = 1000
 
+    # with more components than this, a path is first compared with the directories on the disk
+    DEEP_PATH = 32
+
     #
     # A tar taken from a remembered listing is gone, or its index is (the
     # tars of the directory were made into one, removed or given another
@@ -425,7 +428,7 @@ module TarStore
         exists = parts.empty?
 
         # the tars that hold this directory, the weakest first
-        tar_levels(parts.size).each { |level|
+        tar_levels(parts.size, parts).each { |level|
           prefix = directory_prefix(parts[( level - 1 )..-1])
           tars_for(parts[0, level]).reverse_each { |tar|
             found_dirs, found_files, device, inode = use_archive(tar) { |archive|
@@ -493,7 +496,7 @@ module TarStore
     # true if some tar holds a file under the directory of these components
     def directory_in_tars? (parts)
       return again_if_tars_gone {
-        tar_levels(parts.size).any? { |level|
+        tar_levels(parts.size, parts).any? { |level|
           prefix = directory_prefix(parts[( level - 1 )..-1])
           tars_for(parts[0, level]).any? { |tar|
             use_archive(tar) { |archive| archive.directory?(prefix) }
@@ -609,7 +612,7 @@ module TarStore
       found = again_if_tars_gone {
         found = {}
         # the tars that hold the directory the prefix points into
-        tar_levels(parts.size).each { |level|
+        tar_levels(parts.size, parts).each { |level|
           lead = directory_prefix(parts[0, level - 1])
           tars_for(parts[0, level]).each { |tar|
             use_archive(tar) { |archive| archive.names(prefix: prefix[lead.bytesize..-1]) }.each { |name|
@@ -666,11 +669,35 @@ module TarStore
     end
 
     # at which levels a directory of that many components may be held by a tar
-    def tar_levels (size)
+    #
+    # Without a depth, every level may have a tar. A tar of level n is a
+    # file in the directory of the first n - 1 components, so no level is
+    # deeper than the directories that are on the disk, plus one. This is
+    # looked at only for a path of many components (parts): then a path
+    # that leads nowhere does not cost a look at each of its levels.
+    #
+    def tar_levels (size, parts = nil)
       if @depth.nil?
+        if parts and size > DEEP_PATH
+          size = [size, directories_on_disk(parts, size) + 1].min
+        end
         return size.downto(1).to_a
       end
       return ( @depth <= size ) ? [@depth] : []
+    end
+
+    # how many of the first components (at most limit) are directories on the disk, one in the other
+    def directories_on_disk (parts, limit)
+      count     = 0
+      directory = @root
+      while count < limit and count < parts.size
+        directory = File.join(directory, parts[count])
+        unless File.directory?(directory)
+          break
+        end
+        count += 1
+      end
+      return count
     end
 
     def tar_level? (level)
@@ -678,7 +705,7 @@ module TarStore
     end
 
     def locate_in_tars (parts)
-      tar_levels(parts.size - 1).each { |level|
+      tar_levels(parts.size - 1, parts).each { |level|
         member = parts[( level - 1 )..-1].join("/")
         tars_for(parts[0, level]).each { |tar|
           location = use_archive(tar) { |archive|
@@ -944,7 +971,7 @@ module TarStore
     #
     def forget_old_tars (parts, size)
       forgotten = false
-      tar_levels(size).each { |level|
+      tar_levels(size, parts).each { |level|
         directory = File.join(@root, *parts[0, level - 1])
         changed   = changed_at(directory)
         @mutex.synchronize {
