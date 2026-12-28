@@ -433,33 +433,86 @@ class TestFUSESession < TarStoreTest
     }
   end
 
-  # the tables of nodes and handles stay right when many threads use them
+  # the answers of the requests, each asked by one of several threads at the same time
+  def ask_from_threads (session, requests, threads = 8)
+    queue = Queue.new
+    requests.each { |request| queue << request }
+    answers = Queue.new
+    # no thread begins before all are there
+    start   = Queue.new
+    workers = Array.new(threads) {
+      Thread.new {
+        start.pop
+        loop {
+          request = begin
+            queue.pop(true)
+          rescue ThreadError
+            break
+          end
+          answers << session.handle(request)
+        }
+      }
+    }
+    threads.times { start << true }
+    workers.each { |worker| worker.join }
+    return Array.new(answers.size) { answers.pop }
+  end
+
+  #
+  # The tables of nodes and handles stay right when many threads use them.
+  # Session#run answers these requests on one thread (only large reads go
+  # to others), so the requests are given to Session#handle from threads
+  # here: the tables must not depend on that.
+  #
   def test_the_tables_with_several_threads
     session = F::Session.new(SharedDevice.new([]), TarStore::Mount.new(@store), errors: nil)
     session.handle(request(F::INIT, 0, [7, 13, 0, 0].pack("LLLL")))
+    # Ruby seldom changes the thread in the middle of a few lines: here it is asked to, after each
+    # look into the tables, so that a table used without the lock would be seen to go wrong
+    [:@ids, :@paths, :@counts, :@handles].each { |name|
+      table = session.instance_variable_get(name)
+      def table.[] (key)
+        found = super
+        Thread.pass
+        return found
+      end
+      def table.fetch (*arguments)
+        found = super
+        Thread.pass
+        return found
+      end
+    }
     names = ["cam", "other"]
     requests = []
-    200.times { |i| requests << request(F::LOOKUP, 1, names[i % 2] + "\0") }
-    50.times { requests << request(F::OPENDIR, 1, [0, 0].pack("LL")) }
-    device = SharedDevice.new(requests)
-    session.instance_variable_set(:@device, device)
-    session.run(8)
-    assert_equal 250, device.answers.size
-    assert device.answers.all? { |answer| answer.unpack("Ll")[1] == 0 }
-    # each name got one node, looked up 100 times
-    lookups = device.answers.select { |answer| answer.bytesize == 16 + 40 + 88 }
-    assert_equal 200, lookups.size
+    2000.times { |i| requests << request(F::LOOKUP, 1, names[i % 2] + "\0") }
+    500.times { requests << request(F::OPENDIR, 1, [0, 0].pack("LL")) }
+    answers = ask_from_threads(session, requests.shuffle(random: Random.new(1)))
+    assert_equal 2500, answers.size
+    assert answers.all? { |answer| answer.unpack("Ll")[1] == 0 }
+    # each name got one node, looked up 1000 times
+    lookups = answers.select { |answer| answer.bytesize == 16 + 40 + 88 }
+    assert_equal 2000, lookups.size
     ids = lookups.map { |answer| answer.byteslice(16, 8).unpack("Q")[0] }.uniq
     assert_equal 2, ids.size
     assert_equal 3, session.node_count
-    handles = device.answers.select { |answer| answer.bytesize == 16 + 16 }.map { |answer| answer.byteslice(16, 8).unpack("Q")[0] }
-    assert_equal 50, handles.uniq.size
-    # forgetting all the lookups, from several threads, leaves the root only
+    assert_equal [1000, 1000], ids.map { |id| session.instance_variable_get(:@counts)[id] }
+    handles = answers.select { |answer| answer.bytesize == 16 + 16 }.map { |answer| answer.byteslice(16, 8).unpack("Q")[0] }
+    assert_equal 500, handles.uniq.size
+    # all the lookups but one are forgotten from several threads, with new lookups among them
     forgets = []
-    ids.each { |id| 100.times { forgets << request(F::FORGET, id, [1].pack("Q")) } }
-    session.instance_variable_set(:@device, SharedDevice.new(forgets))
-    session.run(8)
+    ids.each { |id| 999.times { forgets << request(F::FORGET, id, [1].pack("Q")) } }
+    more = Array.new(200) { |i| request(F::LOOKUP, 1, names[i % 2] + "\0") }
+    answers = ask_from_threads(session, ( forgets + more ).shuffle(random: Random.new(2)))
+    # no node went away and came back under another number
+    assert_equal ids.sort, answers.compact.map { |answer| answer.byteslice(16, 8).unpack("Q")[0] }.uniq.sort
+    assert_equal 3, session.node_count
+    assert_equal [101, 101], ids.map { |id| session.instance_variable_get(:@counts)[id] }
+    # forgetting the rest, from several threads, leaves the root only
+    forgets = []
+    ids.each { |id| 101.times { forgets << request(F::FORGET, id, [1].pack("Q")) } }
+    assert_equal [nil], ask_from_threads(session, forgets).uniq
     assert_equal 1, session.node_count
+    assert_empty session.instance_variable_get(:@counts)
   end
 
   # anything that goes wrong in one request (here a bug) fails that request only
