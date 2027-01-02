@@ -420,11 +420,48 @@ module TarStore
       if location.nil?
         # a directory is not looked for: it would answer apart from nothing
         if @listing == :none or not @store.directory?(path)
+          refuse_unreadable(path, false)
           return plain(404, "not found")
         end
         return to_directory(env)
       end
       return serve(env, path, location, head)
+    end
+
+    #
+    # Raises Errno::EACCES (500, with a line in the log) if a directory of
+    # the store on the way to the path is one that this user may not use.
+    # The store takes such a directory for none, and "not found" would be
+    # the answer for what is there: a program that copies the tree would
+    # leave it out without an error. With list, the path is a directory
+    # that is to be listed, which needs the right to read it too. A link
+    # on the way is not looked through, and a path that the store does not
+    # take is not looked at.
+    #
+    def refuse_unreadable (path, list)
+      parts = []
+      unless path.empty?
+        if Names.split_path(path).nil?
+          return
+        end
+        parts = path.b.split("/", -1)
+      end
+      parts.pop unless list
+      directory = @store.root.b
+      ( [nil] + parts ).each_with_index { |part, index|
+        directory = File.join(directory, part) unless part.nil?
+        begin
+          unless File.lstat(directory).directory?
+            return
+          end
+        rescue SystemCallError
+          # not there: nothing to tell
+          return
+        end
+        unless File.executable?(directory) and ( index < parts.size or not list or File.readable?(directory) )
+          raise Errno::EACCES, directory
+        end
+      }
     end
 
     #
@@ -545,6 +582,7 @@ module TarStore
     def list (env, path, head)
       listing = visible(@store.children(path))
       if listing.nil?
+        refuse_unreadable(path, true)
         return plain(404, "not found")
       end
       if listing_format(env) == :html

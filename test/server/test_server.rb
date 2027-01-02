@@ -260,6 +260,64 @@ class TestServer < TarStoreTest
     assert_equal [200, "a,b\n"], request("/cam/2022/small.csv").values_at(0, 2)
   end
 
+  #
+  # A directory that the server may not use is not "not found": a program
+  # that copies the tree would leave it out without an error. It is 500,
+  # with a line in the log, as a file that can not be read is.
+  #
+  def test_a_directory_that_can_not_be_read_is_an_internal_error
+    skip "root can read every directory" if Process.euid == 0
+    locked = File.join(@root, "other/locked")
+    write_file(File.join(locked, "in/a.txt"), "a\n")
+    assert_equal [200, "a\n"], request("/other/locked/in/a.txt").values_at(0, 2)
+    fresh = lambda { |**options| TarStore::Server.new(@root, listing_ttl: 0, **options) }
+    begin
+      # no right at all, only to pass through (x), only to list (r)
+      [[0, [500, 500, 500]], [0o100, [500, 200, 200]], [0o400, [500, 500, 500]]].each { |mode, expected|
+        File.chmod(mode, locked)
+        app = fresh.call
+        @errors.truncate(0)
+        @errors.rewind
+        got = ["/other/locked/", "/other/locked/in/", "/other/locked/in/a.txt"].map { |path| request(path, app: app)[0] }
+        assert_equal expected, got, format("%o", mode)
+        assert_match(/tarstore: Errno::EACCES: .*other\/locked/, @errors.string)
+        status, headers, body = request("/other/locked/", app: app, accept: "application/json")
+        assert_equal [500, "internal error\n", "text/plain"], [status, body, headers["content-type"]]
+        assert_equal [500, ""], request("/other/locked/", app: app, method: "HEAD").values_at(0, 2)
+        # a name that is not there in it can not be told from one that is
+        assert_equal ( mode == 0o100 ) ? 404 : 500, request("/other/locked/nothing.txt", app: app)[0]
+        # without the slash, the answer leads to the one above
+        assert_equal [301, "/other/locked/"], request("/other/locked", app: app).then { |st, h, _| [st, h["location"]] }
+        # the directory above lists it, and the rest of the store is answered
+        assert_includes JSON.parse(request("/other/", app: app, accept: "application/json")[2])["dirs"], "locked"
+        assert_equal 200, request("/cam/2021/01/03/0900.jpg", app: app)[0]
+        assert_equal 404, request("/other/nothing/", app: app)[0]
+        assert_equal 404, request("/other/nothing/a.txt", app: app)[0]
+        # with listings off, a file in it is 500 too, and a directory is 404 as every directory is
+        none = fresh.call(listing: :none)
+        assert_equal [( mode == 0o100 ) ? 200 : 500, 404],
+                     [request("/other/locked/in/a.txt", app: none)[0], request("/other/locked/", app: none)[0]]
+        none.store.close
+        app.store.close
+      }
+      # a path that the store does not take, and a link on the way, are not looked at
+      File.chmod(0, locked)
+      File.symlink(locked, File.join(@root, "other/link"))
+      app = fresh.call
+      ["/other/locked/../locked/", "/other/locked//a", "/other/link/", "/other/link/in/a.txt", "/other/locked/.DS_Store"].each { |path|
+        assert_equal 404, request(path, app: app)[0], path
+      }
+      app.store.close
+    ensure
+      File.chmod(0o755, locked)
+    end
+    # the failure is not remembered
+    app = fresh.call
+    assert_equal [200, "a\n"], request("/other/locked/in/a.txt", app: app).values_at(0, 2)
+    assert_equal 200, request("/other/locked/", app: app)[0]
+    app.store.close
+  end
+
   # a large file is opened before the status is sent: one that can not be read is 500, not 200 with a body cut short
   def test_a_large_file_that_can_not_be_read_is_an_internal_error
     content = "0123456789" * 500

@@ -28,6 +28,7 @@ Fixed:
 - `mount`: a directory to mount at that was given through a symbolic link did not work. With fusermount 3.14 the mount failed ("Transport endpoint is not connected").
 - The server took seconds or minutes to answer 404 for a path of hundreds of components, in a store without a depth.
 - The server answered 200 and then sent nothing for a file larger than `inline_limit` that it could not open. It now answers 500.
+- The server answered 404 for a directory that it may not read, and for the files in it. It now answers 500, with a line in the log.
 
 ## 1.0.0
 
