@@ -27,7 +27,7 @@ A file is looked up in this order:
 
 While `repack` works, there is also the tar `D.tar.repack`: the new tar, before it gets the name `D.tar`. It is looked up before `D.tar`. A `D.tar.repack` is left only when a run of `repack` stopped.
 
-**A directory at the tar level** (the level given by `depth`) is a directory that is `depth` levels under the root (`2021/11` in the example). It is the unit that becomes one tar. Its tar and the files in it that are not in a tar are handled together. `seal` decides for each such directory whether it is closed, and packs it. `prune` checks each such directory, and removes nothing from it if anything is wrong. In a store without a `depth`, a directory at any level can be at the tar level.
+**A directory at the tar level** (the level given by `depth`) is a directory that is `depth` levels under the root (`2021/11` in the example). It is the unit that becomes one tar. Its tar and the files in it that are not in a tar are handled together. `seal` decides for each such directory whether it is closed, and packs it. `prune` checks each such directory, and removes nothing from it if anything is wrong. In a store without a `depth`, a directory at any level can be at the tar level. A reader of such a store looks for a file first among the files that are not in a tar, and then in the tars, from the tar of the deepest directory up: for `D/sub/x`, it looks in `D/sub.tar` before `D.tar`.
 
 **A directory whose name is longer than 229 bytes** can not have a tar at the tar level: the working names of its tars would not fit in a file name. `pack` and `seal` refuse such a directory.
 

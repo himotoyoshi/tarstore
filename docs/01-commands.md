@@ -267,7 +267,7 @@ skip   2021/12: the last of its series, taken as still being written
 dry run: 1 seal, 0 prune, 1 skip, 0 NG
 ```
 
-`seal` packs each directory of a store in which nothing was written for `seal_after` seconds. It is meant to be run once a day, for example from cron. A directory that already has its tar is left as it is: files that came into it late stay as files, and `repack` merges them. The rules are in [02-store.md](02-store.md).
+`seal` packs each directory of a store in which nothing was written for `seal_after` seconds. It is meant to be run once a day, for example from cron. A directory that already has its tar is left as it is: files that came into it late stay as files, and `repack` merges them. `seal` removes files only when `tarstore.yml` has `remove_sealed: true`. The rules are in [02-store.md](02-store.md).
 
 A directory that is skipped with "copied in, or rewritten with the time put back" was copied in, or written, less than `seal_after` seconds ago (see the rules in [02-store.md](02-store.md)). To pack such a tree at once, use `tarstore pack`.
 
@@ -304,6 +304,7 @@ The label of each line tells what was done:
 Also:
 
 - **Make a backup of the tars first.** The old `D.tar` is removed, and the older contents that no reader sees can not be restored. Run `tarstore verify` on the tars before, and on the new `D.tar` after.
+- **After `repack`, back up with `rsync --delete`.** A backup that was made while `repack` worked may hold a `D.tar.repack` that is now gone from the store. In the backup, that tar hides the contents of the new `D.tar` (see "Merging late files into the tar" in [02-store.md](02-store.md#merging-late-files-into-the-tar-tarstore-repack)).
 - `repack` does not touch the recovery files of par2 beside the tar: they are still those of the old `D.tar`. After `repack`, make them again for the new `D.tar` (see [08-par2.md](08-par2.md)).
 - This is another kind of loss than that of `prune`. `prune` removes files whose content a tar holds: the content stays in the tar. `repack` removes the old tar: an older content that a newer file replaced (the hidden members counted in its line) is then in no file and in no tar. Only a backup made before has it.
 - Files that are not in a tar are never removed. Run `tarstore prune` after `repack`.

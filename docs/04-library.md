@@ -355,6 +355,7 @@ plan.owner_file     # .tarstore-store of the index_dir of tarstore.yml, or nil
 plan.hashes         # the number of hashes in the indexes, which are lost with them
 plan.repacking      # the number of directories with a D.tar.repack (a run of repack stopped)
 plan.unlisted       # [path, why] of what could not be looked at
+plan.files          # every file that would be removed: pass it as expect:
 
 result = TarStore.remove_all_indexes("images", expect: plan.files)
 result.directories  # directories of the index_dir left empty and removed

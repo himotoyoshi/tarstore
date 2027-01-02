@@ -147,7 +147,7 @@ This happens in three cases:
 
 - The command was stopped (Ctrl-C, `TERM`, `systemctl stop`, `fusermount -u`).
 - The process that answers the kernel ended by itself: it failed, or the kernel stopped it because the server had no memory left. The command then unmounts DIR and ends with the exit status 1. If a signal stopped that process, the command writes `tarstore: the process that answers the kernel was stopped by the signal KILL: unmounting DIR`. With `Restart=on-failure`, systemd mounts the store again, but DIR is empty for a short time.
-- The server was started again, and the store is not mounted yet.
+- The machine was started again (a reboot), and the store is not mounted yet.
 
 **A program that removes what it does not find is dangerous here.** For example, `rsync --delete` from DIR to a copy removes every file of the copy when DIR is empty. A backup that keeps only the newest state loses its files in the same way.
 
@@ -230,7 +230,7 @@ Other problems are in [07-troubleshooting.md](07-troubleshooting.md).
 | What you see | Cause | What to do |
 |---|---|---|
 | `fusermount: mountpoint is not empty` | FUSE 2 mounts only on an empty directory | mount on an empty directory |
-| `tarstore: this user may not run /usr/bin/fusermount` | only the group `fuse` may run it | add the user to the group, and log in again |
+| `tarstore: this user may not run PATH` (PATH is the `fusermount` or `fusermount3` that was found, for example `/usr/bin/fusermount`) | only the group `fuse` may run it | add the user to the group, and log in again |
 | `fusermount: option allow_other only allowed if 'user_allow_other' is set in /etc/fuse.conf` | `--allow-other` by a user who is not root | add `user_allow_other` to `/etc/fuse.conf`, or mount as root with `--user` |
 | `tarstore: fusermount was not found` | FUSE is not installed | install the package `fuse` or `fuse3` |
 | `tarstore: run as root, give --user NAME ...` | root must say whose rights the store is read with | give `--user NAME` (`--user root` to read it as root) |
