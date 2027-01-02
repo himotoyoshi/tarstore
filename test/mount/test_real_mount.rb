@@ -103,6 +103,37 @@ class TestRealMount < TarStoreTest
     assert_equal 0, unmount.exitstatus
   end
 
+  #
+  # The kernel takes back what it remembers (FORGET), and looks the files
+  # up again: they are the same files. Only root can tell the kernel to
+  # drop what it remembers.
+  #
+  def test_the_kernel_forgets_and_looks_up_again
+    skip "needs root (to write /proc/sys/vm/drop_caches)" unless Process.euid == 0 and File.writable?("/proc/sys/vm/drop_caches")
+    builder = TarBuilder.new
+    3000.times { |i| builder.file(format("2026/%02d/%05d.jpg", i % 30, i), "file #{i}") }
+    builder.finish.write(File.join(@root, "cam/2026.tar"))
+    index_tar(File.join(@root, "cam/2026.tar"))
+    mount("--cache", "60")
+    paths  = Array.new(3000) { |i| File.join(@point, format("cam/2026/%02d/%05d.jpg", i % 30, i)) }
+    inodes = paths.map { |path| File.stat(path).ino }
+    assert_equal 3000, inodes.uniq.size
+    3.times { |round|
+      # some files stay open over the drop: the kernel keeps those, and forgets the others
+      held = paths.each_slice(500).map { |slice| File.open(slice[round], "rb") }
+      File.write("/proc/sys/vm/drop_caches", "2")
+      assert_equal inodes, paths.map { |path| File.stat(path).ino }, "round #{round}"
+      assert_equal "file 2999", File.binread(paths[2999])
+      assert_equal 100, Dir.children(File.join(@point, "cam/2026/07")).size
+      held.each_with_index { |file, n|
+        assert_equal "file #{n * 500 + round}", file.read
+        file.close
+      }
+    }
+    assert_equal 0, unmount.exitstatus
+    assert_equal "", @err[0].read
+  end
+
   # several readers at the same time, as with Samba: each gets its own files right
   def test_readers_at_the_same_time
     builder = TarBuilder.new

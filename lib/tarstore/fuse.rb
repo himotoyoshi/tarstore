@@ -249,7 +249,8 @@ module TarStore
           return answer(unique, failure.errno)
         rescue StandardError => error
           # whatever goes wrong with one request (a broken index, a bug) fails that request only
-          note("#{@paths[nodeid].inspect}: #{error.class}: #{TarStore.message_of(error)}")
+          path = @lock.synchronize { @paths[nodeid] }
+          note("#{path.inspect}: #{error.class}: #{TarStore.message_of(error)}")
           return answer(unique, EIO)
         end
       end
@@ -350,7 +351,8 @@ module TarStore
         when FORGET
           @lock.synchronize { forget(nodeid, body.unpack("Q")[0].to_i) }
         when BATCH_FORGET
-          count = body.unpack("L")[0].to_i
+          # no more than the body holds, whatever the count says
+          count = [body.unpack("L")[0].to_i, ( body.bytesize - 8 ) / 16].min
           @lock.synchronize {
             count.times { |i|
               id, lookups = body.byteslice(8 + i * 16, 16).to_s.unpack("QQ")
@@ -392,11 +394,14 @@ module TarStore
       def lookup (parent, body)
         name = body.split("\0", 2)[0].to_s.b
         path = child_path(parent, name)
-        attributes = @mount.attributes(path)
+        # a name is one component (the kernel sends no other): anything else is no such name
+        attributes = ( name.empty? or name.include?("/") ) ? nil : @mount.attributes(path)
         if attributes.nil?
           # no such name, remembered by the kernel as long as a listing is here
           return [0, 0, @valid, 0, @nsec, 0].pack("QQQQLL") + attr(Mount::Attributes.new(0, false, 0, 0))
         end
+        # made before the lookup is counted: a failure here must not leave a count that the kernel never takes back
+        packed = attr(attributes)
         id = @lock.synchronize {
           found = @ids[path]
           if found.nil?
@@ -407,7 +412,7 @@ module TarStore
           end
           found
         }
-        return [id, 0, @valid, @valid, @nsec, @nsec].pack("QQQQLL") + attr(attributes)
+        return [id, 0, @valid, @valid, @nsec, @nsec].pack("QQQQLL") + packed
       end
 
       def getattr (nodeid)

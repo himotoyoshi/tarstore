@@ -51,7 +51,7 @@ This check keeps the server from being open to a network by mistake. It is not a
 - **Run the server as a user that can only read the store**, not as root.
 - **The server writes nothing**, neither in the store nor in an index directory. Indexes are made by `pack`, `seal` and `tarstore index`. If these commands write to an index directory, give the server the same index directory. Set it with `index_dir:` in `tarstore.yml` (every command and the server read it), or give `index_dir:` to `TarStore::Server.new`.
 - After an index is made for a tar, the tar is shown as a directory within `listing_ttl` seconds (60 by default). You do not need to restart the server. When an index is removed, the change may take effect only after the open tar is closed. This happens when `cache_size` makes the server close it, or when the server restarts.
-- A file that is read is taken from the new tar at once: a new tar made meanwhile (by `repack`) is not passed over for `listing_ttl`.
+- When `repack` makes a new tar, the server reads files from the new tar at once. It does not wait for `listing_ttl`.
 - You do not need to stop the server while `seal`, `prune`, `repack` or `tarstore index` run: it gives the same files with the same contents at every moment. The disk space of a tar that `repack` removed comes back only when the server closes it. See "Reading while seal, prune and repack run" in [02-store.md](02-store.md).
 - There is no authentication and no TLS. See [Answering other machines](#answering-other-machines).
 - The server works with threaded servers (puma) and with thin. It keeps open tars, up to `cache_size` of them.
@@ -105,7 +105,7 @@ Pass `PATH_INFO` as it came in. Do not pass `params[:splat]`: Sinatra has alread
   - the names that a store keeps for itself (`.tarstore-*`, `tarstore.yml`, `.tarstore.lock`, `.tarstore.snapshot`, and `*.tar`, `*.tar.idx`, `*.tar.list`, `*.tar.par2`, `*.tar.repack`, `*.tar.repack.idx` at the tar level; see [02-store.md](02-store.md));
   - anything behind a symbolic link (unless `follow_links` is set; see below).
 - There is one exception: a tar at the tar level that has no index that fits it. It is listed and served as one plain file, `NAME.tar` (`application/x-tar`, and `Range` works). The names inside it get 404. With `listing: :none` the tar itself also gets 404. A tar with an index is shown as a directory. So a listing shows which tars still need `tarstore index`.
-- Some systems look for certain names by themselves when they mount a share: `._*`, `.DS_Store`, `.Spotlight-V100`, `.Trashes`, `desktop.ini`, `Thumbs.db`, and some more (the `ignore` option). A path with such a name in any component gets 404, in any letter case, and the server does not look at the disk for it. Listings leave these names out too. This changes only what the server shows: `tarstore list` and `tarstore cat` still show such files.
+- Some systems look for certain names by themselves in every directory of a tree that they mount (for example, a Mac that mounts the server with `rclone`): `._*`, `.DS_Store`, `.Spotlight-V100`, `.Trashes`, `desktop.ini`, `Thumbs.db`, and some more (the `ignore` option). A path with such a name in any component gets 404, in any letter case, and the server does not look at the disk for it. Listings leave these names out too. This changes only what the server shows: `tarstore list` and `tarstore cat` still show such files.
 
 ## What a file response contains
 
@@ -166,7 +166,7 @@ With `listing: :none`, the server gives no listing, whatever the request asks fo
 - A tar without an index is not served as a file. Its name is easy to guess, and it contains all of its files.
 - Files are served in the same way as before, with `Range`, `ETag` and 304.
 
-This is not access control. It only hides names. Names made from times, for example `2021/11/30/2350.png`, are easy to guess. Hiding names helps only when the names have a part that can not be guessed. Names can also become known in other ways: as URLs in `Referer` headers, in access logs, in proxies and caches (`cache_control` is still `public` by default), and in links sent to other people. A 200 or a 404 also tells whether a file exists. You still have to decide who may see what in front of the server (see [Running the server](#running-the-server)).
+This is not access control. It only hides names. Names made from times, for example `2021/11/30/2350.png`, are easy to guess. Hiding names helps only when the names have a part that can not be guessed. Names can also become known in other ways: as URLs in `Referer` headers, in access logs, in proxies and caches (`cache_control` is still `public` by default), and in links sent to other people. A 200 or a 404 also tells whether a file exists. Who may see which files must still be decided by what stands in front of the server (see [Running the server](#running-the-server)).
 
 ## Showing several stores through links
 
@@ -177,7 +177,7 @@ One server can show stores that are kept in different places. Make a directory o
 run TarStore::Server.new("/srv/hub", follow_links: true)
 ```
 
-- Links to files and directories are followed to any place. There is one exception: a link back to a directory on the path from the root to the link (for example `ln -s .. up`, or two links that point at each other in a ring). Such a link is not listed, and its paths get 404. So that `find`, `wget -r` and `rclone` stop at some point. The server does not stop a directory that can be reached by different paths. For example, links that point at each other, or several links to one directory at each level, make the tree finite but very large: the number of paths grows with the number of ways (two links on each of 12 levels give 4096 paths). Do not make such links, and do not make a link to `/`.
+- Links to files and directories are followed to any place. There is one exception: a link back to a directory on the path from the root to the link (for example `ln -s .. up`, or two links that point at each other in a ring). Such a link is not listed, and its paths get 404. This makes `find`, `wget -r` and `rclone` come to an end. The server does not stop a directory that can be reached by different paths. For example, links that point at each other, or several links to one directory at each level, make the tree finite but very large: each level multiplies the number of paths (two links on each of 12 levels give 4096 paths). Do not make such links, and do not make a link to `/`.
 - A tar file that is itself a link is still not opened.
 - Put no `tarstore.yml` in the hub directory, and do not pass `depth`. Without a depth, a tar with an index is read as a tar at any level, so stores with different depths can be in one hub. With a depth, the tars of a store that are not at that level are shown as the plain files `NAME.tar` and `NAME.tar.idx`.
 - The names that a store keeps for itself (its `tarstore.yml`, tars and indexes) stay hidden. The server decides this by the name in the path. A link with another name (for example `conf -> .../tarstore.yml`) shows the file it points to, like any other file.

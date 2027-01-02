@@ -111,7 +111,7 @@ module TarStore
       [:umask, ["--umask MASK"], "mount: what is taken from the modes 444 and 555 (default: 022)", 0o022, UMASK],
       [:allow_other, ["--allow-other"], "mount: let other users read it, as Samba does (always on with --user)"],
       [:threads, ["--threads N", Integer], "mount: how many threads read large files (default: 4; 0 for none)"],
-      [:user, ["--user NAME"], "mount, run as root (and then needed): read the store as this user"],
+      [:user, ["--user NAME"], "mount: read the store as this user (only root can give it, and root must give it)"],
       [:yes, ["--yes"], "remove-all-indexes: remove without asking"],
     ].freeze
 

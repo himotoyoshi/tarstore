@@ -773,8 +773,8 @@ module TarStore
     # Compares the members of a tar left by the last run (their sha256
     # filled) with what a reader of the source gets under their names now:
     # nil if every one is the same, else what differs. A member the source
-    # can not give for a read error is left without its sha256 (unchecked),
-    # as one left out for it would be.
+    # can not give for a read error stays in the tar, without its sha256:
+    # verify then reports it as not checked.
     #
     def differs_from_source (label, entries)
       parent = label.b.split("/")[0..-2]

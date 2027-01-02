@@ -1,6 +1,6 @@
 # tarstore
 
-Embed tar archives in an ordinary directory tree, and read the files in them as ordinary files, by their paths, without extracting. tarstore also keeps such a tree: directories that are done become tars, checked before the files they hold are removed. The tars stay plain — `tar xf` still works.
+Embed tar archives in an ordinary directory tree, and read the files in them as ordinary files, by their paths, without extracting. tarstore also maintains such a tree: it packs finished directories into tars, and it checks each tar before it removes the files that the tar holds. The tars stay plain — `tar xf` still works.
 
 A tree that tarstore reads in this way is called a store. Here is a store of images, kept in one directory for each month, as it is on the disk. `depth: 2` in `tarstore.yml` says that the directories two levels below `images/` (the months) are the ones that become tars:
 

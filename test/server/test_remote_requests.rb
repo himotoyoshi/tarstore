@@ -43,7 +43,11 @@ class TestRemoteRequests < TarStoreTest
   def test_another_machine_is_refused
     ["192.168.1.5", "10.0.0.1", "203.0.113.7", "0.0.0.0", "128.0.0.1", "1.127.0.0",
      "::", "::2", "fe80::1", "2001:db8::1", "::ffff:192.168.1.5",
-     "127.0.0.1.evil", "127.0.0.1\n", "x127.0.0.1", "127.0.0", "localhost", "unix:", "unknown"].each do |address|
+     "127.0.0.1.evil", "127.0.0.1\n", "x127.0.0.1", "127.0.0", "localhost", "unix:", "unknown",
+     # other ways to write this machine, and things that are no address: not understood, so refused
+     "::1%lo0", "fe80::1%lo0", "0:0:0:0:0:0:0:1", "::ffff:7f00:1", "::127.0.0.1", "[::1]", "127.0.0.1:5555",
+     "127.0.0.1\0", " 127.0.0.1", "127.999.0.1", "127.0.0.256", "127.0.0.01", "/tmp/sock",
+     "127.0.0.\xFF", "\xFF".b, 127, :"127.0.0.1", ["127.0.0.1"]].each do |address|
       status, headers, body = request(address)
       assert_equal 403, status, address.inspect
       assert_match(/allow_remote/, body)
@@ -68,6 +72,15 @@ class TestRemoteRequests < TarStoreTest
     # and it does not make a local one remote: the proxy on this machine decides
     status, = request("127.0.0.1", x_forwarded_for: "203.0.113.7")
     assert_equal 200, status
+  end
+
+  # the name in Host is not looked at: see "Answering other machines" in docs/05-server.md
+  def test_the_host_header_is_not_looked_at
+    ["evil.example:8080", "192.168.1.5", "localhost", ""].each do |host|
+      assert_equal 200, request("127.0.0.1", host: host)[0], host
+      assert_equal 403, request("192.168.1.5", host: host)[0], host
+    end
+    assert_equal 403, request("192.168.1.5", host: "127.0.0.1")[0]
   end
 
   def test_allow_remote

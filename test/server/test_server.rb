@@ -96,6 +96,19 @@ class TestServer < TarStoreTest
       assert File.file?(File.join(@root, path)), path
       assert_equal 404, request("/" + path)[0], path
     }
+    # the other names that tarstore keeps for itself, and other letter case
+    File.binwrite(File.join(@root, "cam/2021.tar.repack.idx"), "idx")
+    [".tarstore.lock", ".tarstore.snapshot", ".tarstore-prune.1234", "cam/.tarstore-part-2023.tar", "cam/.tarstore.lock",
+     "cam/2021.tar.repack.idx", "TARSTORE.YML", "Tarstore.yml", "cam/2021.TAR", "cam/2021.Tar.Idx", "cam/.TARSTORE-x"].each { |path|
+      file = File.join(@root, path)
+      File.binwrite(file, "kept") unless File.exist?(file)
+      status, _, body = request("/" + path)
+      assert_equal 404, status, path
+      refute_includes body, "kept"
+    }
+    listed = JSON.parse(request("/cam/", accept: "application/json")[2])
+    refute_empty listed["dirs"]
+    assert_empty ( listed["dirs"] + listed["files"].map { |file| file["name"] } ).grep(/tarstore|\.tar/i)
   end
 
   def test_other_methods
@@ -232,6 +245,21 @@ class TestServer < TarStoreTest
     }
   end
 
+  # an error of the disk is 500 with a line in the log, and it is not remembered
+  def test_a_file_that_can_not_be_read_is_an_internal_error
+    skip "root can read every file" if Process.euid == 0
+    file = File.join(@root, "cam/2022/small.csv")
+    write_file(file, "a,b\n")
+    assert_equal [200, "a,b\n"], request("/cam/2022/small.csv").values_at(0, 2)
+    File.chmod(0, file)
+    status, headers, body = request("/cam/2022/small.csv")
+    assert_equal [500, "internal error\n", "15"], [status, body, headers["content-length"]]
+    assert_match(/tarstore: Errno::EACCES/, @errors.string)
+    refute_match(/TarStore::/, @errors.string)
+    File.chmod(0o644, file)
+    assert_equal [200, "a,b\n"], request("/cam/2022/small.csv").values_at(0, 2)
+  end
+
   # a large file is opened before the status is sent: one that can not be read is 500, not 200 with a body cut short
   def test_a_large_file_that_can_not_be_read_is_an_internal_error
     content = "0123456789" * 500
@@ -358,6 +386,18 @@ class TestServer < TarStoreTest
     assert_equal [404, ""], mock.head("/nothing").then { |r| [r.status, r.body] }
     assert_equal [416, ""], mock.head("/cam/2021/01/03/0900.jpg", "HTTP_RANGE" => "bytes=99-").then { |r| [r.status, r.body] }
     assert_equal [200, ""], mock.head("/cam/2021/").then { |r| [r.status, r.body] }
+    assert_equal [200, "OPTIONS, GET, HEAD"], mock.request("OPTIONS", "/").then { |r| [r.status, r.headers["allow"]] }
+    assert_equal 200, mock.get("/cam/2021/", "HTTP_ACCEPT" => "application/json").status
+    # another machine: 403, with and without a body
+    assert_equal 403, mock.get("/cam/2021/01/03/0900.jpg", "REMOTE_ADDR" => "192.168.1.5").status
+    assert_equal [403, ""], mock.head("/cam/2021/", "REMOTE_ADDR" => "192.168.1.5").then { |r| [r.status, r.body] }
+    # a file sent in pieces, whole and as a range
+    content = "0123456789" * 500
+    write_file(File.join(@root, "cam/2022/big.csv"), content)
+    large = TarStore::Server.new(@app.store, inline_limit: 1000)
+    mock  = Rack::MockRequest.new(Rack::Lint.new(large))
+    assert_equal content, mock.get("/cam/2022/big.csv").body
+    assert_equal [206, content[10, 2000]], mock.get("/cam/2022/big.csv", "HTTP_RANGE" => "bytes=10-2009").then { |r| [r.status, r.body] }
   end
 
   # HEAD gives the headers of GET, without the body

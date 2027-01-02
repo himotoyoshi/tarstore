@@ -292,4 +292,19 @@ class TestIndex < TarStoreTest
     assert_nil TarStore::Index.parse_line("a\t0\t1\t2\t-").sha256
   end
 
+  # the message for a tar without an index names --index-dir only when no index directory was given
+  def test_the_text_for_a_tar_without_an_index
+    tar  = File.join(@dir, "x.tar")
+    hint = /\(or give --index-dir, if the indexes are in an index directory\)\z/
+    [nil, ""].each { |none|
+      text = TarStore::Index.no_index_text(tar, index_dir: none)
+      assert text.start_with?("#{tar} has no index: make one with tarstore index ("), text
+      assert_match(hint, text)
+    }
+    assert_match(hint, TarStore::Index.no_index_text(tar))
+    cache = File.join(@dir, "indexes")
+    Dir.mkdir(cache)
+    assert_equal "#{tar} has no index: make one with tarstore index", TarStore::Index.no_index_text(tar, index_dir: cache)
+  end
+
 end

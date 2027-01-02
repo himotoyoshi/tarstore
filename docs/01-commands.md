@@ -50,11 +50,11 @@ tarstore remove-all-indexes ROOT [-n] [-q] [--yes] [--depth N]
 
 Every command also takes `--index-dir DIR` (see [Where indexes are written](#where-indexes-are-written)), `-h` (`--help`, which shows the options of all commands, whatever command is given) and `--version`. If you give an option that a command does not take, tarstore does not ignore it: it is a usage error. The page [03-safety.md](03-safety.md) tells what each command does to protect your data, and what it does not do.
 
-Words that this page uses: `D` is a directory that becomes a tar, and `D.tar` is its tar. A late file is a file that came into `D` after `D.tar` was made, or that replaces a file in `D.tar`. `D.tar.repack` is the new tar that `repack` writes while it works, and that is read before `D.tar`: one is left only when a run of `repack` stopped. The tar level of a store is the level of the directories that become tars, given by `depth` in `tarstore.yml` or by `--depth N`. The page [02-store.md](02-store.md) explains them.
+Words that this page uses: `D` is a directory that becomes a tar, and `D.tar` is its tar. A late file is a file that came into `D` after `D.tar` was made, or that replaces a file in `D.tar`. `D.tar.repack` is the new tar that `repack` writes while it works, and that is read before `D.tar`: a `D.tar.repack` is left only when a run of `repack` stopped. The tar level of a store is the level of the directories that become tars, given by `depth` in `tarstore.yml` or by `--depth N`. The page [02-store.md](02-store.md) explains them.
 
 ## The example tree
 
-The examples below were run on this tree:
+The examples below use this tree. They were not all run on one state of it, so the numbers in one example need not agree with those in another.
 
 ```
 images/
@@ -229,7 +229,7 @@ A tar whose index file is there but can not be read (no permission, or a damaged
 
 A directory of the store that can not be listed (for example, this user may not read it), at any level, is named on standard error with "can not be listed", and the exit status is 1: what is in it is not counted.
 
-`list`, `seal`, `prune`, `repack` and `unpack --store` also name it (`seal`, `prune`, `repack` and `unpack --store` with an `NG` line). So does a directory that has a `tarstore.yml` of its own: it is a store of its own, and is not looked into.
+`list`, `seal`, `prune`, `repack` and `unpack --store` also name it (`seal`, `prune`, `repack` and `unpack --store` with an `NG` line). These commands name in the same way a directory that has a `tarstore.yml` of its own: it is a store of its own, and is not looked into.
 
 A setting in `tarstore.yml` that this version does not know stops `status` too, as it advises the commands that write.
 

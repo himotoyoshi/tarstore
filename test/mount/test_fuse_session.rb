@@ -301,6 +301,10 @@ class TestFUSESession < TarStoreTest
     paths, ids, counts = [:@paths, :@ids, :@counts].map { |name| @session.instance_variable_get(name) }
     assert_equal({}, counts)
     assert paths[file].frozen?
+    # opened once, the session remembers which file on disk it came from
+    fh = ask(F::OPEN, file, [0, 0].pack("LL"))[1].unpack("Q")[0]
+    assert_equal 0, ask(F::RELEASE, file, [fh, 0].pack("QL"))[0]
+    assert @session.instance_variable_get(:@sources).key?(file)
     assert_same paths[file], ids.keys.find { |key| key == paths[file] }
     # a second lookup is counted, and the count goes away with it
     lookup(walk("cam/2021/01/02"), "0910.jpg")
@@ -513,6 +517,153 @@ class TestFUSESession < TarStoreTest
     assert_equal [nil], ask_from_threads(session, forgets).uniq
     assert_equal 1, session.node_count
     assert_empty session.instance_variable_get(:@counts)
+  end
+
+  #
+  # A node goes away with its last forget while other threads look the
+  # same name up: each thread forgets only what it was given, as the
+  # kernel does, so in the end nothing is left.
+  #
+  def test_the_last_forget_among_lookups
+    session = F::Session.new(SharedDevice.new([]), TarStore::Mount.new(@store), errors: nil)
+    session.handle(request(F::INIT, 0, [7, 13, 0, 0].pack("LLLL")))
+    [:@ids, :@paths, :@counts].each { |name|
+      table = session.instance_variable_get(name)
+      def table.[] (key)
+        found = super
+        Thread.pass
+        return found
+      end
+      def table.fetch (*arguments)
+        found = super
+        Thread.pass
+        return found
+      end
+    }
+    names  = ["cam", "other"]
+    unique = 0
+    lock   = Mutex.new
+    make   = lambda { |opcode, nodeid, body|
+      number = lock.synchronize { unique += 1 }
+      [40 + body.bytesize, opcode, number, nodeid, 0, 0, 0, 0].pack("LLQQLLLL") + body.b
+    }
+    given   = Array.new(8) { [] }
+    workers = Array.new(8) { |n|
+      Thread.new {
+        300.times { |i|
+          answer = session.handle(make.call(F::LOOKUP, 1, names[( n + i ) % 2] + "\0"))
+          errno, id = answer.unpack("x4l")[0], answer.byteslice(16, 8).unpack("Q")[0]
+          given[n] << [errno, id]
+          session.handle(make.call(F::FORGET, id, [1].pack("Q")))
+        }
+      }
+    }
+    workers.each { |worker| worker.join }
+    answers = given.flatten(1)
+    assert_equal 2400, answers.size
+    assert answers.all? { |errno, id| errno == 0 and id > 1 }
+    # the nodes did go away and come back, under new numbers
+    assert_operator answers.map { |_, id| id }.uniq.size, :>, 2
+    assert_equal 1, session.node_count
+    assert_empty session.instance_variable_get(:@counts)
+    assert_equal [""], session.instance_variable_get(:@ids).keys
+    assert_equal [1], session.instance_variable_get(:@paths).keys
+  end
+
+  #
+  # Every table of the session is used only by a thread that holds the
+  # lock. This is checked at each use, so it does not depend on when Ruby
+  # changes the thread.
+  #
+  def test_the_tables_are_used_only_with_the_lock
+    init
+    lock   = @session.instance_variable_get(:@lock)
+    broken = []
+    uses   = Hash.new(0)
+    [:@ids, :@paths, :@counts, :@handles, :@sources].each { |name|
+      table = @session.instance_variable_get(name)
+      [:[], :[]=, :fetch, :delete, :key?, :size].each { |method|
+        table.define_singleton_method(method) { |*arguments|
+          uses[name] += 1
+          broken << [name, method] unless lock.owned?
+          super(*arguments)
+        }
+      }
+    }
+    dir  = walk("cam/2021/01/02")
+    file = lookup(dir, "0910.jpg")[0]
+    lookup(dir, "0910.jpg")
+    assert_equal 0, ask(F::LOOKUP, dir, "nothing\0")[1].unpack("Q")[0]
+    assert_equal 0, ask(F::GETATTR, file)[0]
+    2.times {
+      fh = ask(F::OPEN, file, [0, 0].pack("LL"))[1].unpack("Q")[0]
+      assert_equal [0, "late- 0910"], ask(F::READ, file, [fh, 0, 4096, 0].pack("QQLL"))
+      assert_equal 0, ask(F::RELEASE, file, [fh, 0].pack("QL"))[0]
+      assert_equal F::EBADF, ask(F::READ, file, [fh, 0, 4096, 0].pack("QQLL"))[0]
+    }
+    fh = ask(F::OPENDIR, dir, [0, 0].pack("LL"))[1].unpack("Q")[0]
+    assert_equal 0, ask(F::READDIR, dir, [fh, 0, 4096, 0].pack("QQLL"))[0]
+    assert_equal 0, ask(F::RELEASEDIR, dir, [fh, 0].pack("QL"))[0]
+    assert_equal 0, ask(F::STATFS)[0]
+    # a request for a node that is not there, and one that fails with a note
+    assert_equal F::ENOENT, ask(F::GETATTR, 9999)[0]
+    mount = @session.instance_variable_get(:@mount)
+    def mount.entries (path)
+      return nil.include?(path)
+    end
+    assert_equal F::EIO, ask(F::OPENDIR, dir, [0, 0].pack("LL"))[0]
+    assert_nil @session.handle(request(F::FORGET, file, [1].pack("Q")))
+    assert_nil @session.handle(request(F::BATCH_FORGET, 0, [2, 0].pack("LL") + [file, 1, dir, 1].pack("QQQQ")))
+    assert_operator @session.node_count, :>, 1
+    assert_equal [], broken.uniq
+    # the check did look at every table
+    assert_equal [:@counts, :@handles, :@ids, :@paths, :@sources], uses.keys.sort
+  end
+
+  # a count larger than the body of BATCH_FORGET holds is not followed
+  def test_a_batch_forget_with_a_wrong_count
+    init
+    file = walk("cam/2021/01/02/0910.jpg")
+    count = @session.node_count
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_nil @session.handle(request(F::BATCH_FORGET, 0, [2**25, 0].pack("LL") + [file, 1].pack("QQ")))
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 2
+    assert_equal count - 1, @session.node_count
+    assert_nil @session.handle(request(F::BATCH_FORGET, 0, [5].pack("L")))
+    assert_nil @session.handle(request(F::BATCH_FORGET, 0))
+    assert_equal count - 1, @session.node_count
+  end
+
+  # a name is one component: an empty one, or one with a slash, is no such name and makes no node
+  def test_lookup_of_a_name_that_is_no_component
+    init
+    cam   = walk("cam")
+    count = @session.node_count
+    ["", "2021/01", "/", "2021/", "/2021", ".", ".."].each { |name|
+      errno, body = ask(F::LOOKUP, cam, name + "\0")
+      assert_equal [0, 0], [errno, body.unpack("Q")[0]], name.inspect
+    }
+    assert_equal count, @session.node_count
+    assert_empty @session.instance_variable_get(:@counts)
+  end
+
+  # a lookup that fails while its answer is made is not counted: the kernel never forgets it
+  def test_a_lookup_that_fails_is_not_counted
+    init
+    file = walk("cam/2021/01/02/0910.jpg")
+    dir  = walk("cam/2021/01/02")
+    @session.instance_variable_get(:@counts).clear
+    fail_once = true
+    @session.define_singleton_method(:attr) { |attributes|
+      if fail_once
+        fail_once = false
+        raise "broken"
+      end
+      super(attributes)
+    }
+    assert_equal F::EIO, ask(F::LOOKUP, dir, "0910.jpg\0")[0]
+    assert_empty @session.instance_variable_get(:@counts)
+    assert_equal file, lookup(dir, "0910.jpg")[0]
   end
 
   # anything that goes wrong in one request (here a bug) fails that request only

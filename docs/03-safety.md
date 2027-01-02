@@ -17,7 +17,7 @@ tarstore keeps your data safe against:
 - its own runs that stop at any point: killed, out of disk space, or a write that fails. Run the command again; it goes on from what is on the disk. The tests kill each command that writes right after every step that writes, names or removes a file. After each kill they check that a reader sees the same files with the same contents, and that running the command again finishes the work.
 - a power failure, as far as the disk keeps what was written out: each file is written out (`fsync`) before the next step, and so is its directory after a name was given or removed. This is not tested, and a disk that loses what it reported as written out is not covered.
 - ordinary programs that write in the store while it runs, within the limits below: programs that add files, append to a file, write a new file and rename it over the old one, or write a file again in place. Such a write is seen, and the file is not packed in a changed state or removed by `prune`. A program that keeps a file open and goes on writing to it after `prune` removed it is not covered (see "What is not covered" below).
-- what it advises you to do in its messages.
+- the advice in its own messages: doing what a message advises does not put your data at risk.
 
 It does not protect against:
 
@@ -64,7 +64,7 @@ It does not protect against:
 
 ## Leftover working files
 
-A run that is killed can leave files whose names start with `.tarstore-`. Readers do not see them, and `status` and `prune` tell them. Make sure no tarstore command is running, then do what this list says for each kind:
+A run that is killed can leave files whose names start with `.tarstore-`. Readers do not see them, and `status` and `prune` report them. Make sure no tarstore command is running, then do what this list says for each kind:
 
 - `.tarstore-part-D.tar` and `.tarstore-part-D.tar.repack` (a tar not finished), `.tarstore-idx.…` (an index not named), `.tarstore-unpack.…` (a file `unpack` did not finish) and `.tarstore-owner.…`: remove them. The next run makes them again.
 - `D.tar.repack` (no `.tarstore-` at the start of its name) is not a leftover working file. It is the new tar of a `repack` that stopped, and it may be the only tar that holds the files. Do not remove it: run `tarstore repack` again.

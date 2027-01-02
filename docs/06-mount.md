@@ -44,7 +44,7 @@ ROOT is the root directory of the store, and DIR is the directory to show it at.
 | Option | Meaning |
 |---|---|
 | `--allow-other` | let other users read the mounted store (as Samba does); always on with `--user` |
-| `--user NAME` | run as root (and then needed): read the store as this user, with the user's groups |
+| `--user NAME` | read the store as this user, with the user's groups; only root can give it, and root must give it |
 | `--cache SECONDS` | for how long a listing is remembered (default: 60; 0 for not at all). A change to a file already looked at can take up to twice this time to be seen. |
 | `--umask MASK` | removed from the modes 444 and 555 (default: 022) |
 | `--threads N` | how many threads read large files, so that other requests do not wait for them (default: 4; 0 to 64) |
@@ -63,7 +63,7 @@ By default, only the user who runs `tarstore mount` can read the mount. The stor
 
 Samba reads the files as the user who connects, not as the user who mounted the store. So other users must be allowed to read the mount. There are two ways:
 
-- **As root, with `--user NAME`.** Root only mounts and unmounts. The store is read as NAME, with NAME's groups, and other users may read the mount (`--allow-other` is always on). Run as root, `--user` must be given; `--user root` reads the store as root.
+- **As root, with `--user NAME`.** Root only mounts and unmounts. The store is read as NAME, with NAME's groups, and other users may read the mount (`--allow-other` is always on). When root runs the command, `--user` must be given; `--user root` reads the store as root.
 
   ```
   # tarstore mount --user data images /srv/images
@@ -241,4 +241,5 @@ Other problems are in [07-troubleshooting.md](07-troubleshooting.md).
 | `Transport endpoint is not connected` | the command was stopped with `KILL`, so it could not unmount | `fusermount -u -z DIR`, then mount again |
 | `tarstore: the process that answers the kernel was stopped by the signal KILL: unmounting DIR` | something stopped the process that answers; the kernel does this when the server has no memory left | look at the log of the kernel (`dmesg`) for "Out of memory"; mount again |
 | DIR is empty, with no error | the store is not mounted: the command was stopped, or it ended by itself | see [If the mount goes away](#if-the-mount-goes-away); look at the messages of the command (`journalctl -u tarstore-images`) |
+| a Mac shows some names twice in a large directory of the share | the Mac reads several directories at once and mixes them up; not tarstore | see [07-troubleshooting.md](07-troubleshooting.md#a-mac-shows-names-twice-in-a-directory-shared-with-samba) |
 | new files do not appear at once | a listing is remembered for `--cache` seconds (up to twice that for a file already looked at) | wait, or mount with a smaller `--cache` |

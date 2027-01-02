@@ -25,7 +25,7 @@ A file is looked up in this order:
 1. the file in the directory (not in a tar),
 2. `D.tar`.
 
-While `repack` works, there is also the tar `D.tar.repack`: the new tar, before it gets the name `D.tar`. It is looked up before `D.tar`. One is left only when a run of `repack` stopped.
+While `repack` works, there is also the tar `D.tar.repack`: the new tar, before it gets the name `D.tar`. It is looked up before `D.tar`. A `D.tar.repack` is left only when a run of `repack` stopped.
 
 **A directory at the tar level** (the level given by `depth`) is a directory that is `depth` levels under the root (`2021/11` in the example). It is the unit that becomes one tar. Its tar and the files in it that are not in a tar are handled together. `seal` decides for each such directory whether it is closed, and packs it. `prune` checks each such directory, and removes nothing from it if anything is wrong. In a store without a `depth`, a directory at any level can be at the tar level.
 
@@ -169,7 +169,7 @@ Only one command at a time writes in a store. The commands that write take a loc
 
 If the lock is taken, the command stops at once with the message "another tarstore command is writing in ...". It does not wait. Nothing is lost: a `seal` run by cron that stops on the lock leaves the work for its next run. Reading, `--dry-run`, and `verify` take no lock.
 
-The lock is the empty file `.tarstore.lock` at the root, made by the first command that takes it. It stays there after the command ends, and that is normal: a command takes the lock on the file, not by making it. Leave the file in place. If the users who write in the store may not write in its root, make the file once, as a user who may, and let every user read it: a command then locks it without writing it.
+The lock is the empty file `.tarstore.lock` at the root, made by the first command that takes it. It stays there after the command ends, and that is normal: the store is locked only while a command holds the lock on this file, not because the file is there. Leave the file in place. If the users who write in the store may not write in its root, make the file once, as a user who may, and let every user read it: a command then locks it without writing it.
 
 ## Reading while seal, prune and repack run
 

@@ -317,8 +317,8 @@ module TarStore
     REMOTE_REFUSED = "forbidden: this server answers only requests from its own machine " \
                      "(allow_remote: true of TarStore::Server.new changes it)"
 
-    # 127.x.x.x, ::1, and 127.x.x.x written as an IPv6 address
-    LOCAL_ADDRESS = /\A(?:(?:::ffff:)?127(?:\.\d{1,3}){3}|::1)\z/i
+    # 127.x.x.x (each x from 0 to 255), ::1, and 127.x.x.x written as an IPv6 address
+    LOCAL_ADDRESS = /\A(?:(?:::ffff:)?127(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|::1)\z/i
 
     #
     # True if a request with this REMOTE_ADDR comes from this machine. No
@@ -326,7 +326,14 @@ module TarStore
     # understood is not.
     #
     def self.local? (address)
-      if address.nil? or address.empty?
+      if address.nil?
+        return true
+      end
+      # not text, or bytes that are no text: not understood
+      unless address.is_a?(String) and address.valid_encoding?
+        return false
+      end
+      if address.empty?
         return true
       end
       return LOCAL_ADDRESS.match?(address)

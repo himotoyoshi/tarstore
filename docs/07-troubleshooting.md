@@ -6,7 +6,7 @@ Words used on this page: a *tar* `D.tar` holds the files of the directory `D`; i
 
 ## Before you try anything
 
-If something looks wrong, and you do not know tarstore well, or the store was made long ago, do these steps first. They change nothing in the store, and they keep a way back.
+If something looks wrong, and you do not know tarstore well, or the store was made long ago, do these steps first. They change nothing in the store, and they leave you a copy to return to.
 
 1. Stop what writes to the store: a `seal` run by cron, and the programs that write new files. Then wait until no tarstore command is still running (for example, look with `ps`): a `prune` that runs is moving files aside and removing them. The file `.tarstore.lock` does not tell this: it stays there after every command.
 2. Copy the store to another place, keeping the times: `cp -a`, or `rsync -a`. If that is too large, copy at least the tars, their indexes, the files whose names start with `.tarstore-prune.` (each may be the only copy of a file), and the files not in a tar that are newer than the tars. The indexes are small. If `tarstore.yml` has an `index_dir`, copy that directory too.
@@ -42,6 +42,7 @@ Do not do these, even when they look like a fix:
 | "a store of its own (it has tarstore.yml): not looked into", or "index_dir … is the one of the store at …" | [A store of its own, or an index_dir of another store](#a-store-of-its-own-or-an-index_dir-of-another-store) |
 | "unknown setting: KEY" | [An unknown setting in tarstore.yml](#an-unknown-setting-in-tarstoreyml) |
 | The HTTP server answers 403 to another machine: "forbidden: this server answers only requests from its own machine" | [The server answers 403 to another machine](#the-server-answers-403-to-another-machine) |
+| On a Mac, a directory of a store shared with Samba shows some names twice | [A Mac shows names twice in a directory shared with Samba](#a-mac-shows-names-twice-in-a-directory-shared-with-samba) |
 | On a Mac, the Finder or Quick Look stops responding on a store mounted with rclone | [The Finder stops responding on a store mounted with rclone](#the-finder-stops-responding-on-a-store-mounted-with-rclone) |
 | A message of `tarstore mount`, of `fusermount` or of Samba | "Problems and their causes" in [06-mount.md](06-mount.md#problems-and-their-causes) |
 
@@ -218,6 +219,23 @@ If `repack` reports "D.tar.repack is there, but it is not a tar that repack left
 **Cause**: this is not damage. The server has no authentication, so from version 2.0.0 it answers only its own machine unless it is told otherwise. Version 1.0.0 answered every machine.
 
 **What to do**: read "Answering other machines" in [05-server.md](05-server.md#answering-other-machines). Put a reverse proxy on the same machine, or give `allow_remote: true` to `TarStore::Server.new` if everyone who can connect may read every file.
+
+## A Mac shows names twice in a directory shared with Samba
+
+**What you see**: a store is mounted with `tarstore mount` and shared with Samba. On a Mac, a directory with many files (more than about 1000) shows some names twice, in the Finder or with `ls`. On the server, the same directory is listed correctly.
+
+**Cause**: this is not damage, and it does not come from tarstore. The Mac asks for several directories at the same time, and then mixes up its own record of them. On the server where this was seen (CentOS 7, Samba 4.10), a Mac showed names twice also for a directory of plain files on the disk, when it read several directories at once. `smbclient` listed the same directories correctly.
+
+**How to check**: on the server, `ls DIR | sort | uniq -d` must print nothing for the mounted directory. Then list the share with `smbclient` from another machine. If both are right, the fault is on the Mac.
+
+**What to do**: on the Mac, tell it to read one directory at a time. Write these lines in `~/Library/Preferences/nsmb.conf` (make the file if it is not there), then disconnect the share and connect again:
+
+```
+[default]
+dir_cache_async_cnt=1
+```
+
+This was tried with one Mac and one server. It was not tried whether connecting again is enough without the setting. The setting is described in `man nsmb.conf` on the Mac.
 
 ## The Finder stops responding on a store mounted with rclone
 
